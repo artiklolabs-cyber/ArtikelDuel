@@ -4,7 +4,7 @@ on:
   push:
     branches: [ main, master ]
   pull_request:
-  workflow_dispatch:   # GitHub-এর Actions ট্যাব থেকে ম্যানুয়ালি রান করার বাটন
+  workflow_dispatch:
 
 jobs:
   build:
@@ -20,14 +20,14 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - name: Set up Gradle (cache)
+      # gradlew না থাকলেও কাজ করবে: Gradle নিজেই ইনস্টল হয়
+      - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
-
-      - name: Make gradlew executable
-        run: chmod +x ./gradlew
+        with:
+          gradle-version: 8.10.2
 
       - name: Build debug APK
-        run: ./gradlew :app:assembleDebug --stacktrace
+        run: gradle :app:assembleDebug --stacktrace
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
