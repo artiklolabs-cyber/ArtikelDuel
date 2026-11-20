@@ -1,57 +1,67 @@
 # Artikel Duel: Der Die Das
 
+German article (der / die / das) battle RPG. Kotlin · Jetpack Compose (Material 3, dark) · Room · MVVM / unidirectional data flow.
+
 ## 1. Package structure
 ```
 com.artikelduel
-├── domain/        Pure Kotlin. No Android imports.
-│   ├── Models.kt      DuelCard, ContentPack, Enemy, DuelModifier, DuelConfig, DuelState, DuelEvent, DuelResult
-│   └── DuelEngine.kt  The rules. Driven by tick() / answer() / advance(). Unit-testable.
-├── data/          Room + repository
-│   ├── Db.kt              Entities, DAOs, DuelDatabase (nouns, weaknesses, player_stats)
-│   ├── GermanNounPack.kt  ContentPack impl + 30 seed nouns (der/die/das, EN + BN, A1–B2)
-│   └── DuelRepository.kt  Deck building, weakness/stat persistence (one transaction)
-├── ui/            Compose (Material 3 dark)
-│   ├── DuelViewModel.kt   Single StateFlow<DuelUiState>, owns the ticker
-│   ├── DuelScreen.kt      Setup, Battle (HUD, shake, floating numbers), Summary sheet, TTS hook
-│   └── Theme.kt           #120E0C bg, amber accent, der=blue / die=rose / das=yellow
-└── integration/
-    └── DuelModule.kt      Event route, nav graph, standalone entry. The only file the host touches.
+├── MainActivity.kt          standalone host (StandaloneDuel)
+├── domain/                  pure Kotlin, no Android
+│   ├── Models.kt            DuelCard, ContentPack, Enemy (8: 5 enemies + 3 bosses), DuelModifier, DuelConfig, DuelEvent, DuelResult
+│   └── DuelEngine.kt        the rules: tick() / answer() / advance(), enemy intents, combo, shields
+├── data/                    Room + repository (nouns, weaknesses, player_stats), GermanNounPack
+├── feedback/                SoundEffects (no-op / tone / SoundPool), DuelFeedback (BattleCue -> sound + haptics), SpeechHelper (TTS)
+├── ui/                      Theme, Components, Lobby (LobbyScreen + LobbyViewModel), ScreenEffects (landscape + immersive)
+├── battle/                  STEP 1: the landscape arena
+│   ├── BattleAssets.kt      SpritePose, CharacterSpriteSet, CharacterAsset, EnemyAsset, SpriteCatalog, SpriteMetrics
+│   ├── BattleUiState.kt     BattleUiState, BattlePhase, BattleTiming, Projectile/HitFx/FloatingText
+│   ├── BattleViewModel.kt   engine + round timeline + Listen + Hint + summary hand-off
+│   ├── BattleScreen.kt      BattleRoute + 3-zone layout (world / UI / fighters+FX / overlays)
+│   ├── ArenaViews.kt        FighterSprite, ProjectileLayer, ImpactBurst, DamageVignette, shake, FloatingNumber, background
+│   ├── CenterPanel.kt       Time / Combo / Score, word card, Listen + Hint, der / die / das
+│   ├── SidePanels.kt        player HUD (+ character selector), enemy HUD (+ Next intent)
+│   ├── BattleSummary.kt     end-of-duel overlay
+│   └── CharacterStore.kt    equipped-hero hook
+└── integration/DuelModule.kt   DuelModule, DuelEventRoute, duelEventGraph(), StandaloneDuel()
 ```
+Sprites: `app/src/main/res/drawable-nodpi/{player,enemy,boss}_<slug>_{idle,attack,hurt}.webp` (39 frames, ~4.5 MB). See `tools/README.md`.
 
-## 2. Key design choices
-- **Engine is pure Kotlin.** It exposes `StateFlow<DuelState>` and has no timers or Android deps; the ViewModel
-  owns the 50 ms ticker. Same engine runs standalone, inside an Event, or in a JVM unit test.
-- **`DuelCard` + `ContentPack` instead of hard-coded nouns.** The engine only sees "prompt, correct choice id,
-  hints, choices". German articles are one pack; English grammar is another.
-- **`DuelModifier` = pluggable rule config** (card time, duel timer, hints, enemy damage, score multiplier,
-  weakness-only). Events just pick one. Presets: Speed Blitz, No-Hint Hardcore, Weakness Revenge, Daily Challenge
-  (fixed seed = same deck for everyone that day).
-- **`DuelEvent` with an increasing id** triggers one-shot animations (shake, floating numbers) without
-  replaying them on recomposition.
-- **Weakness loop:** a miss/timeout upserts `weaknesses`, re-queues the card ~3 cards later in the same duel,
-  and a card leaves the table after 3 correct answers in a later duel (mastered).
-- **Combat:** correct = 10 × combo multiplier (x1 / x2 at 3 / x3 at 6 / x5 at 10). "Quick" (answered in the
-  first 40% of the timer) = ×1.5 and double effect on shields. Every 5th combo heals 8 HP.
-  Wrong/timeout = combo reset + enemy hit. All numbers are constants at the top of `DuelEngine`.
+## 2. How the battle works
+**Screens.** Lobby (portrait or landscape) -> `event/duel/battle` (forced landscape, immersive). `LandscapeImmersiveEffect` sets
+`SCREEN_ORIENTATION_SENSOR_LANDSCAPE` and hides the system bars on entry and restores the *previous* orientation and bars on exit.
+The manifest handles `configChanges`, so rotating never re-creates the Activity (TTS and animations survive).
 
-## 3. Gradle (app module)
-```kotlin
-plugins { id("com.android.application"); kotlin("android"); id("com.google.devtools.ksp"); kotlin("plugin.compose") }
-android { defaultConfig { minSdk = 26 } }   // java.time in the daily challenge
-dependencies {
-    val room = "2.6.1"
-    implementation("androidx.room:room-runtime:$room"); implementation("androidx.room:room-ktx:$room")
-    ksp("androidx.room:room-compiler:$room")
-    implementation(platform("androidx.compose:compose-bom:2024.10.01"))
-    implementation("androidx.compose.material3:material3"); implementation("androidx.compose.ui:ui")
-    implementation("androidx.compose.animation:animation")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.6")
-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.6")
-    implementation("androidx.navigation:navigation-compose:2.8.3")
-}
+**Layout (3 zones).** Left: `You`, HP, Focus (combo progress) and a hero selector; player sprite on the ground line with a shadow.
+Center: Time / Combo / Score, word card (noun, level + category, `Listen`, `Hint`), `der` `die` `das`.
+Right: enemy name (BOSS tag), HP, Shield, "Next intent" chip; enemy/boss sprite (bosses scaled 1.12x).
+
+**Round timeline** (`BattleViewModel`, durations in `BattleTiming`):
 ```
+answer / timeout -> engine resolves
+ -> PLAYER_ATTACKING (correct)  player: attack pose + lunge + projectile   | enemy: hurt, recoil, white flash, shake, floating numbers
+ -> ENEMY_ATTACKING  (wrong/time up) enemy: attack pose + lunge + projectile | player: hurt, red flash, vignette, shake, -HP, true article highlighted, word logged as weakness
+ -> ROUND_RESULT (hold) -> engine.advance() -> next card (IDLE) or summary
+```
+* HP / score / combo are committed at the moment of **impact**, not at tap time, so bars drop exactly when the hit lands.
+* **Rapid taps:** input is accepted only in `IDLE`, plus a synchronous `locked` flag closes the one-frame gap; the engine also rejects answers outside the question phase. Animations are `Animatable`s keyed by event ids, so overlapping events can never corrupt state.
+* Card timer pauses while the app is backgrounded or the leave dialog is open.
+* Floating numbers: `-25`, `CRIT -40!`, `SHIELD -30`, `SHIELD BROKEN`, `-10` (player), `+8 HP`.
+* **Listen**: German TTS owned by the ViewModel; the pill shows Loading / Speaking / "No German voice" / "Audio unavailable".
+* **Hint**: toggles EN + BN meaning; disabled in No-Hint Hardcore. After a miss the meaning is always revealed (learning moment).
+* Summary: victory / defeat / time up, final score, accuracy, max combo, XP, coins, missed words, **Play Again**, **Practice Weaknesses**, **Back to Lobby**.
 
-## 4. Run standalone
+## 3. Sprites & assets
+`SpriteCatalog` resolves drawables **by name**, so the project compiles and runs (with a placeholder silhouette) even if frames are missing.
+All frames share one canvas (`SpriteMetrics`): feet-anchored and ground-aligned, so pose swaps never jump or resize.
+Players face right (feet at 41% of the canvas width), enemies/bosses face left (mirrored anchor).
+Add a hero: bake 3 PNGs (`tools/bake_sprites.py`), add one line in `SpriteCatalog.characters`.
+Add an enemy: add an `Enemy` in `domain/Models.kt` (sprites are found from `Enemy.id`, e.g. `boss_die_ausnahmen_hexe_idle`).
+
+## 4. Gradle (app module)
+Compose BOM 2024.10.01, Material 3, `material-icons-extended`, `activity-compose`, `lifecycle-viewmodel-compose` / `lifecycle-runtime-compose` 2.8.6,
+`navigation-compose` 2.8.3, Room 2.6.1 (KSP). minSdk 26. CI: `.github/workflows/android-build.yml`.
+
+## 5. Run standalone
 ```kotlin
 class MainActivity : ComponentActivity() {
     override fun onCreate(b: Bundle?) { super.onCreate(b)
@@ -61,46 +71,42 @@ class MainActivity : ComponentActivity() {
 }
 ```
 
-## 5. Embed as an Event Mode in the existing German app
-1. Copy the package in (or make it a `:duel` Gradle module).
-2. Create one `DuelModule` in your Application/DI graph.
-3. Replace `GermanNounPack` with an adapter over your existing noun repository so you reuse your nouns, categories,
-   CEFR levels and audio. No duplicate data, and `SeedData` can be deleted:
-   ```kotlin
-   class ExistingAppPack(private val nouns: YourNounRepository) : ContentPack {
-       override val id = "de-articles"            // keep stable: weakness rows are keyed by it
-       override val choices = listOf(Choice("der","der","der"), Choice("die","die","die"), Choice("das","das","das"))
-       override suspend fun cards(category: String?, level: String?) =
-           nouns.query(category, level).map { DuelCard(it.id, id, it.word, it.article, mapOf("en" to it.en, "bn" to it.bn), it.category, it.level) }
-       // categories(), levels(), cardsByIds(), speechLocale = "de-DE"
-   }
-   val module = DuelModule(context, pack = ExistingAppPack(repo))
-   ```
-4. Register the route and add the Event button:
-   ```kotlin
-   NavHost(nav, startDestination = "home") {
-       /* existing destinations */
-       duelEventGraph(module) { nav.popBackStack() }
-   }
-   // Event button (e.g. weekend "Speed Blitz" on A2 Food):
-   Button(onClick = { nav.navigate(DuelEventRoute.of("blitz", "Food & Drink", "A2", autoStart = true)) }) { Text("⚔️ Duel Event") }
-   ```
-   Your event/config system only needs to produce a modifier id (see `DuelModifier.all`) plus optional category/level.
-5. Audio: edit `rememberSpeaker()` in `DuelScreen.kt` to play the app's existing pronunciation files instead of TTS.
-6. Theme: `DuelTheme` uses the same palette; to inherit the app's theme, remove the `DuelTheme { }` wrapper in `DuelModule.kt`.
-
-## 6. English version later
-Add `EnglishGrammarPack : ContentPack` and pass it to `DuelModule`. Nothing else changes.
+## 6. Embed as an Event Mode in the German app
 ```kotlin
-// "She ___ to school yesterday." with choices went / goed / gone
-choices = listOf(Choice("a","A","das"), Choice("b","B","die"), Choice("c","C","der"))   // colorKey picks the button color
-DuelCard(id, "en-grammar", prompt = "She ___ to school yesterday.", correctChoiceId = "a", hints = mapOf("bn" to "…"), ...)
+val module = DuelModule(context, pack = ExistingAppPack(repo))          // your nouns, levels, audio
+NavHost(nav, startDestination = "home") {
+    /* existing destinations */
+    duelEventGraph(module, nav, onResult = { r -> events.award(r.eventId, r.score, r.xp) }) { nav.popBackStack() }
+}
+Button(onClick = { nav.navigate(DuelEventRoute.of("blitz", "Food & Drink", "A2", autoStart = true,
+    eventId = "weekend-1", eventTitle = "Weekend Blitz")) }) { Text("Duel Event") }
 ```
-Choice labels are free text (the UI is already generic); set `speechLocale = "en-US"`.
-Notes: `DuelCard.hints` keys ("en", "bn") are shown if present, so any language pair works. Rename `Enemy` names in
-`Models.kt` for a new theme. For 4-choice questions, the Row in `BattleScreen` already lays out any number of choices.
+* `DuelEventRoute.of(...)` opens the lobby (prefilled, optionally auto-starting). `DuelEventRoute.battle(config, characterId)` goes straight into the arena.
+* `duelEventGraph` now takes the `NavController` (it registers the lobby and the battle destination).
+* `onResult` fires once per finished duel after Room is updated; `DuelResult` includes `eventId` and `modifierId`.
+* `ContentPack` adapter sketch:
+```kotlin
+class ExistingAppPack(private val nouns: YourNounRepository) : ContentPack {
+    override val id = "de-articles"          // keep stable: weakness rows are keyed by it
+    override val choices = listOf(Choice("der","der","der"), Choice("die","die","die"), Choice("das","das","das"))
+    override val speechLocale = "de-DE"
+    override suspend fun cards(category: String?, level: String?) =
+        nouns.query(category, level).map { DuelCard(it.id, id, it.word, it.article, mapOf("en" to it.en, "bn" to it.bn), it.category, it.level) }
+    // categories(), levels(), cardsByIds()
+}
+```
 
-## 7. Suggested next steps
-- Unit-test `DuelEngine` (inject a seed; assert combo/shield/heal numbers).
-- Tune constants after watching 5–10 playtest sessions (HP, timer, heal amount).
-- Add case/grammar modifiers: a pack whose cards have 4 choices (e.g. `dem/den/der/des`) works without engine changes.
+## 7. English version later
+Add `EnglishGrammarPack : ContentPack` and pass it to `DuelModule`; nothing else changes. Choice labels are free text, `colorKey` picks the
+button color, `speechLocale = "en-US"`. Hints show `en` / `bn` / `note` keys if present.
+
+## 8. Hooks for the next steps
+| Step | Where it plugs in |
+|---|---|
+| 2. Coin-unlocked characters | implement `CharacterStore` (Room + coins); `CharacterAsset.unlocked` / `price` already drive the selector (locked heroes show their price and stay disabled) |
+| 3. A1 -> A2 journey map | each level builds a `DuelConfig(category, level, enemy, ...)` and navigates `DuelEventRoute.battle(config)` |
+| 4. Missions, tickets, PvP | `onResult(DuelResult)` (score, accuracy, maxCombo, missed, eventId, modifierId); `DuelModifier` presets for event rules |
+
+## 9. Not verified yet
+This environment had no Android SDK/Gradle/network, so the code was desk-checked and statically linted but **not compiled or run on a device**.
+First thing to do: build it (CI workflow), then playtest the timings in `BattleTiming` and the arena proportions in `BattleArena` (`charH`, `groundFrac`, foot X positions).

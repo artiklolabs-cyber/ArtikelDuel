@@ -4,9 +4,12 @@
         android:allowBackup="true"
         android:label="Artikel Duel"
         android:theme="@android:style/Theme.Material.NoActionBar">
+        <!-- configChanges: the battle screen rotates the phone to landscape and back; handling these
+             here avoids an Activity re-creation (which would restart TTS and the round animation). -->
         <activity
             android:name=".MainActivity"
-            android:exported="true">
+            android:exported="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|density">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

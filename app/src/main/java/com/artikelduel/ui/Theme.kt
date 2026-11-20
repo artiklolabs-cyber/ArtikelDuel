@@ -8,16 +8,18 @@ import androidx.compose.ui.graphics.Color
 object DuelColors {
     val Bg = Color(0xFF120E0C)
     val Surface = Color(0xFF181310)
-    val Card = Color(0xFF211A16)
-    val Border = Color(0xFF3A2F28)
+    val CardDeep = Color(0xFF1C1512)
+    val Card = Color(0xFF221915)
+    val Border = Color(0xFF4A3B32)
     val Amber = Color(0xFFF59E3D)
     val AmberDeep = Color(0xFFE88D2A)
-    val Der = Color(0xFF5B9CF5)
-    val Die = Color(0xFFF06292)
-    val Das = Color(0xFFF5C542)
-    val Danger = Color(0xFFEF5350)
-    val Heal = Color(0xFF66BB6A)
-    val Text = Color(0xFFF3E9E0)
+    val Der = Color(0xFF6AA8FF)
+    val Die = Color(0xFFF77AA3)
+    val Das = Color(0xFFF7CC4A)
+    val Danger = Color(0xFFFF6B63)
+    val Heal = Color(0xFF6FCF7F)
+    val Text = Color(0xFFF7F3EE)      // primary text: crisp, high contrast on Card / CardDeep
+    val Muted = Color(0xFFC9BFB6)     // secondary text: still > 7:1 on the card surface
 }
 
 /** Maps a Choice.colorKey to a color; unknown keys (other content packs) fall back to amber. */
@@ -32,8 +34,10 @@ fun choiceColor(key: String): Color = when (key) {
 fun DuelTheme(content: @Composable () -> Unit) = MaterialTheme(
     colorScheme = darkColorScheme(
         primary = DuelColors.Amber, onPrimary = Color(0xFF1A0F00),
-        background = DuelColors.Bg, surface = DuelColors.Surface, surfaceVariant = DuelColors.Card,
-        onSurface = DuelColors.Text, onBackground = DuelColors.Text, outline = DuelColors.Border,
+        background = DuelColors.Bg, onBackground = DuelColors.Text,
+        surface = DuelColors.Surface, onSurface = DuelColors.Text,
+        surfaceVariant = DuelColors.Card, onSurfaceVariant = DuelColors.Muted,
+        outline = DuelColors.Border,
     ),
     content = content,
 )

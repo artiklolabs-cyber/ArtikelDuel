@@ -1,7 +1,5 @@
 package com.artikelduel.domain
 
-import kotlin.math.roundToInt
-
 /** One answer button (e.g. der/die/das). Generic so an English pack can supply other choices. */
 data class Choice(val id: String, val label: String, val colorKey: String)
 
@@ -11,7 +9,7 @@ data class DuelCard(
     val packId: String,
     val prompt: String,
     val correctChoiceId: String,
-    val hints: Map<String, String>,   // "en" -> "overweight", "bn" -> "অতিরিক্ত ওজন"
+    val hints: Map<String, String>,   // "en", "bn", optional "note" (short clue)
     val category: String,
     val level: String,
     val audioText: String = prompt,
@@ -33,14 +31,44 @@ data class Enemy(
     val name: String, val maxHp: Int, val maxShield: Int,
     val attack: Int, val reward: Int, val isBoss: Boolean = false,
 ) {
+    /** Stable key, also used to look up this enemy's sprites: boss_/enemy_ + id + _idle|_attack|_hurt */
+    val id: String get() = slug(name)
+
     companion object {
         val ArtikelScout = Enemy("Artikel Scout", 60, 0, 10, 10)
+        val GenderTrickster = Enemy("Gender Trickster", 70, 20, 11, 15)
         val KasusWarden = Enemy("Kasus Warden", 90, 30, 12, 20)
         val TempoDuelist = Enemy("Tempo Duelist", 80, 40, 15, 25)
+        val SyntaxStalker = Enemy("Syntax Stalker", 100, 25, 13, 22)
         val GrammatikMeister = Enemy("Der Grammatik-Meister", 160, 60, 18, 60, isBoss = true)
-        val all = listOf(ArtikelScout, KasusWarden, TempoDuelist, GrammatikMeister)
+        val AusnahmenHexe = Enemy("Die Ausnahmen-Hexe", 180, 70, 19, 65, isBoss = true)
+        val ChaosKonstrukt = Enemy("Das Chaos-Konstrukt", 200, 80, 20, 70, isBoss = true)
+        val all = listOf(
+            ArtikelScout, GenderTrickster, KasusWarden, TempoDuelist, SyntaxStalker,
+            GrammatikMeister, AusnahmenHexe, ChaosKonstrukt,
+        )
+        fun byId(id: String?) = all.firstOrNull { it.id == id }
     }
 }
+
+/** "Der Grammatik-Meister" -> "der_grammatik_meister" (safe Android resource / route key). */
+fun slug(s: String): String = s.lowercase()
+    .replace("ä", "ae").replace("ö", "oe").replace("ü", "ue").replace("ß", "ss")
+    .replace(Regex("[^a-z0-9]+"), "_").trim('_')
+
+/** What the enemy will do if the player misses the CURRENT card. Shown as a "Next" cue. */
+enum class EnemyIntent { Strike, Heavy, Guard }
+
+const val GUARD_SHIELD_GAIN = 15
+private const val HEAVY_MULTIPLIER = 1.5f
+
+/** Deterministic pattern so the cue is honest: every 4th turn is Heavy; shielded enemies Guard on turn 1. */
+fun intentFor(turn: Int, enemy: Enemy): EnemyIntent = when {
+    turn % 4 == 3 -> EnemyIntent.Heavy
+    turn % 4 == 1 && enemy.maxShield > 0 -> EnemyIntent.Guard
+    else -> EnemyIntent.Strike
+}
+fun heavyMultiplier() = HEAVY_MULTIPLIER
 
 /** Pluggable rule tweaks. The Event system only has to pass one of these in. */
 data class DuelModifier(
@@ -53,6 +81,17 @@ data class DuelModifier(
     val scoreMultiplier: Float = 1f,
     val weaknessOnly: Boolean = false,
 ) {
+    /** One-line description for the lobby. */
+    val summary: String
+        get() = buildString {
+            append("${cardTimeMs / 1000}s per card")
+            duelTimeMs?.let { append(" · ${it / 1000}s total") }
+            append(if (hintsEnabled) " · hints on" else " · no hints")
+            if (enemyDamageMultiplier != 1f) append(" · enemy ×$enemyDamageMultiplier")
+            if (weaknessOnly) append(" · missed words only")
+            if (scoreMultiplier != 1f) append(" · score ×$scoreMultiplier")
+        }
+
     companion object {
         val Standard = DuelModifier("standard", "Standard")
         val SpeedBlitz = DuelModifier("blitz", "Speed Blitz", cardTimeMs = 4_000, duelTimeMs = 60_000, scoreMultiplier = 1.5f)
@@ -64,6 +103,7 @@ data class DuelModifier(
     }
 }
 
+/** Everything the engine needs to run one duel. Self-contained and serialisable-friendly. */
 data class DuelConfig(
     val enemy: Enemy,
     val modifier: DuelModifier = DuelModifier.Standard,
@@ -71,6 +111,7 @@ data class DuelConfig(
     val level: String? = null,
     val seed: Long? = null,                // fixed seed => same deck order (daily challenge)
     val playerMaxHp: Int = 100,
+    val eventId: String? = null,           // set when launched from the host app's Event button
 )
 
 /** What an outside caller (Event button / deep link) can ask for. */
@@ -80,22 +121,39 @@ data class DuelLaunchRequest(
     val level: String? = null,
     val enemyName: String? = null,
     val autoStart: Boolean = false,
+    val eventId: String? = null,
+    val eventTitle: String? = null,
 )
 
 enum class Phase { Question, Feedback, Finished }
 enum class Outcome { Victory, Defeat, TimeUp }
 
-/** One-shot UI events; the increasing [id] lets Compose key animations on them. */
+/** One-shot UI events; the increasing [id] lets Compose key animations/sounds on them. */
 sealed interface DuelEvent {
     val id: Long
-    data class EnemyHit(override val id: Long, val damage: Int, val quick: Boolean, val shieldBroken: Boolean, val heal: Int) : DuelEvent
-    data class PlayerHit(override val id: Long, val damage: Int, val timedOut: Boolean, val chosenId: String?, val correctId: String) : DuelEvent
+
+    data class EnemyHit(
+        override val id: Long,
+        val hpDamage: Int, val shieldDamage: Int,
+        val quick: Boolean, val crit: Boolean,
+        val shieldBroken: Boolean, val heal: Int, val combo: Int,
+    ) : DuelEvent {
+        val milestone: Boolean get() = combo == 3 || combo == 6 || combo == 10
+    }
+
+    data class PlayerHit(
+        override val id: Long,
+        val damage: Int, val timedOut: Boolean,
+        val chosenId: String?, val correctId: String,
+        val intent: EnemyIntent, val shieldGain: Int,
+    ) : DuelEvent
 }
 
 data class DuelResult(
     val outcome: Outcome, val accuracy: Int, val maxCombo: Int, val score: Int,
     val coins: Int, val xp: Int, val answered: Int,
     val missed: List<DuelCard>, val correctIds: Set<Long>, val packId: String,
+    val modifierId: String, val eventId: String?,
 )
 
 data class DuelState(
@@ -104,6 +162,8 @@ data class DuelState(
     val enemy: Enemy,
     val playerHp: Int, val playerMaxHp: Int,
     val enemyHp: Int, val enemyShield: Int,
+    val intent: EnemyIntent = EnemyIntent.Strike,
+    val intentDamage: Int = 0,
     val combo: Int = 0, val maxCombo: Int = 0,
     val score: Int = 0,
     val cardTimeLeftMs: Long = 0, val cardTimeTotalMs: Long = 1,
@@ -124,5 +184,3 @@ fun comboMultiplier(combo: Int): Int = when {
     combo >= 3 -> 2
     else -> 1
 }
-
-internal fun Float.pct() = (this * 100).roundToInt()

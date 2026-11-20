@@ -1,0 +1,297 @@
+package com.artikelduel.battle
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.artikelduel.data.DuelRepository
+import com.artikelduel.domain.*
+import com.artikelduel.feedback.BattleCue
+import com.artikelduel.feedback.SpeechController
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
+/**
+ * Runs one duel for the landscape arena. Owns: the DuelEngine, the 50 ms ticker, the round
+ * animation timeline, Listen (TTS), Hint, sound toggle and the end-of-duel hand-off.
+ *
+ * Round timeline (all timings in [BattleTiming]):
+ *   answer / timeout -> engine resolves (Feedback state)
+ *   -> attacker lunges + projectile  (PLAYER_ATTACKING | ENEMY_ATTACKING)
+ *   -> IMPACT: defender hurt, HP/score/combo committed, floating numbers, shake, cue
+ *   -> attacker returns -> ROUND_RESULT (hold) -> engine.advance() -> next card (IDLE) or summary
+ *
+ * Taps are only accepted in IDLE, and a synchronous [locked] flag closes the one-frame gap before
+ * the phase flips, so rapid tapping can never start two rounds.
+ */
+class BattleViewModel(
+    private val repo: DuelRepository,
+    startConfig: DuelConfig,
+    characterId: String?,
+    private val catalog: SpriteCatalog,
+    private val characterStore: CharacterStore,
+    private val speech: SpeechController,
+    private val onFinished: (DuelResult) -> Unit = {},      // host hook: award event rewards, missions, analytics...
+) : ViewModel() {
+
+    private var config = startConfig
+    private var engine: DuelEngine? = null
+    private var startJob: Job? = null
+    private var engineJob: Job? = null
+    private var tickJob: Job? = null
+    private var roundJob: Job? = null
+    private var paused = false
+    private var locked = false
+    private var handledEventId = 0L
+    private var questionKey = -1
+    private var resultHandled = false
+    private var fxSeq = 0L
+
+    private val _ui = MutableStateFlow(
+        BattleUiState(
+            choices = repo.pack.choices,
+            player = catalog.character(characterId ?: characterStore.equippedId()),
+            characters = catalog.characters,
+            enemy = startConfig.enemy,
+            enemyAsset = catalog.enemy(startConfig.enemy),
+            hintsEnabled = startConfig.modifier.hintsEnabled,
+        )
+    )
+    val ui: StateFlow<BattleUiState> = _ui.asStateFlow()
+
+    private val _timer = MutableStateFlow(BattleTimer())
+    val timer: StateFlow<BattleTimer> = _timer.asStateFlow()
+
+    private val _cues = MutableSharedFlow<BattleCue>(extraBufferCapacity = 16)
+    val cues: SharedFlow<BattleCue> = _cues.asSharedFlow()
+
+    init {
+        speech.state.onEach { s -> _ui.update { it.copy(speech = s) } }.launchIn(viewModelScope)
+        repo.weaknessCount.onEach { c -> _ui.update { it.copy(weaknessCount = c) } }.launchIn(viewModelScope)
+        startDuel(startConfig)
+    }
+
+    // ───────────── intents from the UI ─────────────
+
+    fun answer(choiceId: String) {
+        if (locked || !_ui.value.inputEnabled) return
+        locked = true                               // closes the gap until the engine state arrives
+        engine?.answer(choiceId)
+    }
+
+    fun toggleHint() {
+        val s = _ui.value
+        if (!s.hintsEnabled || s.phase != BattlePhase.IDLE || s.card == null) return
+        if (!s.hintOpen) engine?.revealHint()
+        _ui.update { it.copy(hintOpen = !it.hintOpen) }
+    }
+
+    /** Listen: German TTS via SpeechController; UI shows loading / speaking / unavailable from [BattleUiState.speech]. */
+    fun listen() { _ui.value.card?.let { speech.speak(it.audioText) } }
+
+    fun toggleSound() = _ui.update { it.copy(soundOn = !it.soundOn) }
+
+    fun selectCharacter(id: String) {
+        if (_ui.value.phase != BattlePhase.IDLE) return
+        val c = catalog.characters.firstOrNull { it.id == id && it.unlocked } ?: return
+        characterStore.equip(c.id)
+        _ui.update { it.copy(player = c) }
+    }
+
+    /** Call from ON_PAUSE / ON_RESUME and while a dialog is open: card timers stop while paused. */
+    fun setPaused(value: Boolean) { paused = value; if (value) speech.stop() }
+
+    fun onFloatExpired(id: Long) = _ui.update { s -> s.copy(floats = s.floats.filterNot { it.id == id }) }
+
+    fun playAgain() = startDuel(config)
+    fun practiceWeaknesses() = startDuel(config.copy(modifier = DuelModifier.WeaknessRevenge))
+    fun abandon() = stopEngine()
+
+    // ───────────── duel lifecycle ─────────────
+
+    private fun startDuel(cfg: DuelConfig) {
+        config = cfg
+        stopEngine()
+        resultHandled = false; handledEventId = 0; questionKey = -1; locked = false
+        _timer.value = BattleTimer()
+        _ui.update {
+            it.copy(
+                loading = true, error = null, result = null, card = null,
+                enemy = cfg.enemy, enemyAsset = catalog.enemy(cfg.enemy), hintsEnabled = cfg.modifier.hintsEnabled,
+                phase = BattlePhase.IDLE, playerPose = SpritePose.Idle, enemyPose = SpritePose.Idle,
+                playerLunging = false, enemyLunging = false, playerDown = false, enemyDown = false,
+                projectile = null, hit = null, floats = emptyList(),
+                correctChoiceId = null, wrongChoiceId = null, lastRoundCorrect = null, hintOpen = false,
+                combo = 0, multiplier = 1, score = 0,
+            )
+        }
+        startJob = viewModelScope.launch {
+            val deck = repo.buildDeck(cfg)
+            if (deck.isEmpty()) {
+                _ui.update { it.copy(loading = false, error = "No cards match these filters.") }
+                return@launch
+            }
+            val e = DuelEngine(cfg, deck).also { engine = it }
+            engineJob = e.state.onEach { st -> onEngineState(st) }.launchIn(viewModelScope)
+            tickJob = viewModelScope.launch {
+                while (isActive) { delay(TICK_MS); if (!paused) e.tick(TICK_MS) }
+            }
+        }
+    }
+
+    private fun onEngineState(st: DuelState) {
+        when (st.phase) {
+            Phase.Question -> {
+                _timer.value = BattleTimer(
+                    st.cardTimeLeftMs, st.cardTimeTotalMs,
+                    config.modifier.duelTimeMs?.let { st.duelTimeLeftMs },
+                )
+                // tick updates only touch the timer; a new card (answered count changed) refreshes the screen
+                if (st.answered != questionKey || _ui.value.card == null) { questionKey = st.answered; showQuestion(st) }
+            }
+            Phase.Feedback -> {
+                val ev = st.lastEvent ?: return
+                if (ev.id != handledEventId) { handledEventId = ev.id; playRound(st, ev) }
+            }
+            Phase.Finished -> finish(st)
+        }
+    }
+
+    private fun showQuestion(st: DuelState) {
+        locked = false
+        speech.stop()
+        _ui.update {
+            it.copy(
+                loading = false, error = null, card = st.card, phase = BattlePhase.IDLE,
+                playerPose = SpritePose.Idle, enemyPose = SpritePose.Idle,
+                playerLunging = false, enemyLunging = false, projectile = null, hit = null,
+                correctChoiceId = null, wrongChoiceId = null, lastRoundCorrect = null, hintOpen = false,
+                playerHp = st.playerHp, playerMaxHp = st.playerMaxHp,
+                enemyHp = st.enemyHp, enemyShield = st.enemyShield,
+                combo = st.combo, multiplier = st.multiplier, score = st.score,
+                intent = st.intent, intentDamage = st.intentDamage,
+            )
+        }
+    }
+
+    private fun finish(st: DuelState) {
+        val r = st.result ?: return
+        if (resultHandled) return
+        resultHandled = true
+        _ui.update { it.copy(result = r, phase = BattlePhase.IDLE, playerLunging = false, enemyLunging = false, projectile = null) }
+        _cues.tryEmit(if (r.outcome == Outcome.Victory) BattleCue.Victory else BattleCue.Defeat)
+        viewModelScope.launch { repo.recordResult(r); onFinished(r) }     // Room: weaknesses + stats, then host hook
+    }
+
+    // ───────────── round animation timeline ─────────────
+
+    private fun playRound(after: DuelState, ev: DuelEvent) {
+        roundJob?.cancel()
+        roundJob = viewModelScope.launch {
+            when (ev) {
+                is DuelEvent.EnemyHit -> playerAttack(after, ev)
+                is DuelEvent.PlayerHit -> enemyAttack(after, ev)
+            }
+            val down = after.enemyHp <= 0 || after.playerHp <= 0
+            _ui.update { it.copy(phase = BattlePhase.ROUND_RESULT) }
+            delay((if (ev is DuelEvent.PlayerHit) BattleTiming.HOLD_MISS_MS else BattleTiming.HOLD_HIT_MS) +
+                (if (down) BattleTiming.HOLD_DOWN_MS else 0L))
+            engine?.advance()                                   // -> next card, or Finished
+        }
+    }
+
+    /** Correct answer: player lunges, enemy gets hurt. */
+    private suspend fun playerAttack(after: DuelState, ev: DuelEvent.EnemyHit) {
+        val fx = ++fxSeq
+        _ui.update {
+            it.copy(
+                phase = BattlePhase.PLAYER_ATTACKING, playerPose = SpritePose.Attack, playerLunging = true,
+                projectile = Projectile(fx, Side.Player, ev.crit),
+                correctChoiceId = after.card?.correctChoiceId, wrongChoiceId = null, lastRoundCorrect = true,
+            )
+        }
+        delay(BattleTiming.LUNGE_MS)
+
+        val enemyDown = after.enemyHp <= 0
+        val floats = buildList {
+            if (ev.shieldDamage > 0) add(float("SHIELD -${ev.shieldDamage}", FloatKind.Shield, Side.Enemy, size))
+            if (ev.hpDamage > 0) add(float(
+                if (ev.crit) "CRIT -${ev.hpDamage}!" else "-${ev.hpDamage}",
+                if (ev.crit) FloatKind.Crit else FloatKind.Damage, Side.Enemy, size))
+            if (ev.shieldBroken) add(float("SHIELD BROKEN", FloatKind.Shield, Side.Enemy, size))
+            if (ev.heal > 0) add(float("+${ev.heal} HP", FloatKind.Heal, Side.Player, 0))
+        }
+        _ui.update {      // IMPACT: commit the numbers now, exactly when the hit lands
+            it.copy(
+                enemyPose = SpritePose.Hurt, enemyDown = enemyDown,
+                hit = HitFx(fx, Side.Enemy, ev.crit, ev.shieldBroken),
+                enemyHp = after.enemyHp, enemyShield = after.enemyShield, playerHp = after.playerHp,
+                combo = after.combo, multiplier = after.multiplier, score = after.score,
+                floats = it.floats + floats,
+            )
+        }
+        _cues.tryEmit(when {
+            ev.shieldBroken -> BattleCue.ShieldBreak
+            ev.milestone -> BattleCue.Combo
+            else -> BattleCue.Correct
+        })
+        delay(BattleTiming.IMPACT_MS)
+        _ui.update { it.copy(playerLunging = false, enemyPose = if (enemyDown) SpritePose.Hurt else SpritePose.Idle) }
+        delay(BattleTiming.RETURN_MS)
+        _ui.update { it.copy(playerPose = SpritePose.Idle) }
+    }
+
+    /** Wrong answer or time up: enemy lunges, player gets hurt, true article stays highlighted. */
+    private suspend fun enemyAttack(after: DuelState, ev: DuelEvent.PlayerHit) {
+        val fx = ++fxSeq
+        val heavy = ev.intent == EnemyIntent.Heavy
+        _ui.update {
+            it.copy(
+                phase = BattlePhase.ENEMY_ATTACKING, enemyPose = SpritePose.Attack, enemyLunging = true,
+                projectile = Projectile(fx, Side.Enemy, heavy),
+                correctChoiceId = ev.correctId, wrongChoiceId = ev.chosenId, lastRoundCorrect = false,
+                hintOpen = true,                                  // reveal the meaning: learning moment
+            )
+        }
+        delay(BattleTiming.LUNGE_MS)
+
+        val playerDown = after.playerHp <= 0
+        val floats = buildList {
+            add(float("-${ev.damage}", FloatKind.Hurt, Side.Player, size))
+            if (ev.timedOut) add(float("TIME UP!", FloatKind.Info, Side.Player, size))
+            if (ev.shieldGain > 0) add(float("SHIELD +${ev.shieldGain}", FloatKind.Shield, Side.Enemy, 0))
+        }
+        _ui.update {
+            it.copy(
+                playerPose = SpritePose.Hurt, playerDown = playerDown,
+                hit = HitFx(fx, Side.Player, heavy, false),
+                playerHp = after.playerHp, enemyShield = after.enemyShield, combo = 0, multiplier = 1,
+                floats = it.floats + floats,
+            )
+        }
+        _cues.tryEmit(BattleCue.Mistake)
+        delay(BattleTiming.IMPACT_MS)
+        _ui.update { it.copy(enemyLunging = false, playerPose = if (playerDown) SpritePose.Hurt else SpritePose.Idle) }
+        delay(BattleTiming.RETURN_MS)
+        _ui.update { it.copy(enemyPose = SpritePose.Idle) }
+    }
+
+    private fun float(text: String, kind: FloatKind, side: Side, slot: Int) =
+        FloatingText(++fxSeq, text, kind, side, slot)
+
+    // ───────────── cleanup ─────────────
+
+    private fun stopEngine() {
+        startJob?.cancel(); engineJob?.cancel(); tickJob?.cancel(); roundJob?.cancel()
+        engine = null
+        speech.stop()
+    }
+
+    override fun onCleared() {
+        stopEngine()
+        speech.shutdown()
+    }
+
+    private companion object { const val TICK_MS = 50L }
+}
