@@ -10,6 +10,7 @@ import kotlin.random.Random
 /**
  * Pure-Kotlin duel rules. No Android deps; the host drives it with tick() / answer() / advance().
  *
+ *  - Hero level (1..5, see CharacterRules): +8% hit damage and +5 max HP per level above 1.
  *  - Correct: damage = 10 x comboMultiplier. "Quick" (first 40% of the timer) = x1.5 and double
  *    effect on shields. Quick strike at combo x2+ is a CRIT. Every 5th combo heals 8 HP.
  *  - Wrong / timeout: combo resets, the enemy executes its current [EnemyIntent]
@@ -22,6 +23,7 @@ class DuelEngine(private val config: DuelConfig, cards: List<DuelCard>) {
     private val rng = config.seed?.let { Random(it) } ?: Random.Default
     private val queue = ArrayDeque<DuelCard>()
     private var seq = 0L
+    private val attackMultiplier = CharacterRules.attackMultiplier(config.characterLevel)
 
     init {
         require(source.isNotEmpty()) { "DuelEngine needs at least one card" }
@@ -73,7 +75,8 @@ class DuelEngine(private val config: DuelConfig, cards: List<DuelCard>) {
         val quick = s.cardTimeLeftMs >= s.cardTimeTotalMs * 0.6
         val combo = s.combo + 1
         val mult = comboMultiplier(combo)
-        val dmg = (BASE_DAMAGE * mult * (if (quick) 1.5 else 1.0)).roundToInt()
+        val baseDmg = (BASE_DAMAGE * mult * (if (quick) 1.5 else 1.0)).roundToInt()   // level-neutral: keeps scores comparable
+        val dmg = (baseDmg * attackMultiplier).roundToInt()                           // hero level boosts the real hit
         val factor = if (quick) 2 else 1
         val eff = dmg * factor
         val absorbed = minOf(s.enemyShield, eff)
@@ -85,7 +88,7 @@ class DuelEngine(private val config: DuelConfig, cards: List<DuelCard>) {
             enemyHp = hp, enemyShield = shield,
             playerHp = minOf(s.playerMaxHp, s.playerHp + heal),
             combo = combo, maxCombo = maxOf(s.maxCombo, combo),
-            score = s.score + (dmg * 10 * config.modifier.scoreMultiplier).roundToInt(),
+            score = s.score + (baseDmg * 10 * config.modifier.scoreMultiplier).roundToInt(),
             answered = s.answered + 1, correct = s.correct + 1,
             correctIds = s.correctIds + card.id,
             lastEvent = DuelEvent.EnemyHit(
@@ -141,9 +144,11 @@ class DuelEngine(private val config: DuelConfig, cards: List<DuelCard>) {
         )
     }
 
+    private fun heroMaxHp() = CharacterRules.maxHp(config.playerMaxHp, config.characterLevel)
+
     private fun blankState() = DuelState(
         phase = Phase.Question, card = null, enemy = config.enemy,
-        playerHp = config.playerMaxHp, playerMaxHp = config.playerMaxHp,
+        playerHp = heroMaxHp(), playerMaxHp = heroMaxHp(),
         enemyHp = config.enemy.maxHp, enemyShield = config.enemy.maxShield,
         duelTimeLeftMs = config.modifier.duelTimeMs ?: 0,
     )

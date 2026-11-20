@@ -1,6 +1,8 @@
 package com.artikelduel.data
 
 import androidx.room.*
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 @Entity(tableName = "nouns")
@@ -22,6 +24,14 @@ data class PlayerStatsEntity(
     val coins: Int = 0, val xp: Int = 0, val highScore: Int = 0,
     val duels: Int = 0, val bestCombo: Int = 0,
 )
+
+/** One row per UNLOCKED hero (row present = unlocked). The starter hero is implicit, see CharacterRepository. */
+@Entity(tableName = "character_progress")
+data class CharacterProgressEntity(@PrimaryKey val id: String, val level: Int)
+
+/** Single-row table (slot = 0) holding the equipped hero id. */
+@Entity(tableName = "equipped_character")
+data class EquippedCharacterEntity(@PrimaryKey val slot: Int = 0, val characterId: String)
 
 @Dao interface NounDao {
     @Query("SELECT COUNT(*) FROM nouns") suspend fun count(): Int
@@ -49,9 +59,33 @@ data class PlayerStatsEntity(
     @Upsert suspend fun upsert(s: PlayerStatsEntity)
 }
 
-@Database(entities = [NounEntity::class, WeaknessEntity::class, PlayerStatsEntity::class], version = 1, exportSchema = false)
+@Dao interface CharacterDao {
+    @Query("SELECT * FROM character_progress") fun observeProgress(): Flow<List<CharacterProgressEntity>>
+    @Query("SELECT * FROM character_progress") suspend fun progress(): List<CharacterProgressEntity>
+    @Upsert suspend fun upsert(e: CharacterProgressEntity)
+    @Query("SELECT characterId FROM equipped_character WHERE slot = 0") fun observeEquipped(): Flow<String?>
+    @Query("SELECT characterId FROM equipped_character WHERE slot = 0") suspend fun equipped(): String?
+    @Upsert suspend fun setEquipped(e: EquippedCharacterEntity)
+}
+
+@Database(
+    entities = [
+        NounEntity::class, WeaknessEntity::class, PlayerStatsEntity::class,
+        CharacterProgressEntity::class, EquippedCharacterEntity::class,
+    ],
+    version = 2, exportSchema = false,
+)
 abstract class DuelDatabase : RoomDatabase() {
     abstract fun nounDao(): NounDao
     abstract fun weaknessDao(): WeaknessDao
     abstract fun statsDao(): StatsDao
+    abstract fun characterDao(): CharacterDao
+}
+
+/** v1 -> v2: adds hero progression. Existing coins / weaknesses / nouns are untouched. */
+val MIGRATION_1_2 = object : Migration(1, 2) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS `character_progress` (`id` TEXT NOT NULL, `level` INTEGER NOT NULL, PRIMARY KEY(`id`))")
+        db.execSQL("CREATE TABLE IF NOT EXISTS `equipped_character` (`slot` INTEGER NOT NULL, `characterId` TEXT NOT NULL, PRIMARY KEY(`slot`))")
+    }
 }

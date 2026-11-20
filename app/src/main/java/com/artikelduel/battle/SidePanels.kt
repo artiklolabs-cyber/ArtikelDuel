@@ -31,52 +31,42 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.artikelduel.domain.CharacterRules
 import com.artikelduel.domain.EnemyIntent
 import com.artikelduel.domain.GUARD_SHIELD_GAIN
 import com.artikelduel.ui.StatBar
 import com.artikelduel.ui.DuelColors as C
 
-/** Left zone HUD: name + equipped-character selector, HP, Focus (combo progress). */
+/** Left zone HUD: name + equipped hero badge (Lv), HP, Focus (combo progress). */
 @Composable
 fun PlayerHud(ui: BattleUiState, vm: BattleViewModel, modifier: Modifier = Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("You", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = C.Text)
-            CharacterChip(ui, vm)
+            CharacterChip(ui)
         }
         StatBar("HP", ui.playerHp, ui.playerMaxHp, C.Heal, Modifier.fillMaxWidth())
         StatBar("Focus  x${ui.multiplier}", ui.focus, ui.focusMax, C.Amber, Modifier.fillMaxWidth())
     }
 }
 
-/** Equipped-character hook: lists the catalog; locked heroes (Step 2) show their price and stay disabled. */
+/** Equipped hero badge: name + level. The hero is chosen in the Character Shop, so it stays fixed during a duel. */
 @Composable
-private fun CharacterChip(ui: BattleUiState, vm: BattleViewModel) {
-    var open by remember { mutableStateOf(false) }
+private fun CharacterChip(ui: BattleUiState) {
     val shape = RoundedCornerShape(50)
-    Box {
-        Row(
-            Modifier.clip(shape).background(C.Surface).border(1.dp, ui.player.accent.copy(alpha = 0.7f), shape)
-                .clickable(enabled = ui.phase == BattlePhase.IDLE && ui.result == null) { open = true }
-                .padding(start = 8.dp, end = 2.dp, top = 3.dp, bottom = 3.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(Modifier.size(8.dp).clip(CircleShape).background(ui.player.accent))
-            Spacer(Modifier.width(6.dp))
-            Text(ui.player.displayName, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = C.Text,
-                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 104.dp))
-            Icon(Icons.Filled.ArrowDropDown, "Change character", tint = C.Muted, modifier = Modifier.size(18.dp))
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            ui.characters.forEach { c ->
-                DropdownMenuItem(
-                    text = { Text(if (c.unlocked) c.displayName else "${c.displayName} · ${c.price} coins") },
-                    enabled = c.unlocked,
-                    onClick = { vm.selectCharacter(c.id); open = false },
-                    leadingIcon = { Box(Modifier.size(10.dp).clip(CircleShape).background(c.accent)) },
-                )
-            }
-        }
+    Row(
+        Modifier.clip(shape).background(C.Surface).border(1.dp, ui.player.accent.copy(alpha = 0.7f), shape)
+            .padding(start = 8.dp, end = 3.dp, top = 3.dp, bottom = 3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(8.dp).clip(CircleShape).background(ui.player.accent))
+        Spacer(Modifier.width(6.dp))
+        Text(ui.player.displayName, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = C.Text,
+            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        Spacer(Modifier.width(6.dp))
+        Text(if (ui.playerLevel >= CharacterRules.MAX_LEVEL) "MAX" else "Lv.${ui.playerLevel}",
+            fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, color = Color0,
+            modifier = Modifier.clip(RoundedCornerShape(50)).background(ui.player.accent).padding(horizontal = 6.dp, vertical = 1.dp))
     }
 }
 

@@ -23,15 +23,17 @@ import androidx.navigation.navArgument
 import androidx.room.Room
 import com.artikelduel.battle.BattleRoute
 import com.artikelduel.battle.BattleViewModel
-import com.artikelduel.battle.CharacterStore
-import com.artikelduel.battle.PrefsCharacterStore
 import com.artikelduel.battle.SpriteCatalog
 import com.artikelduel.battle.SpriteResolver
+import com.artikelduel.data.CharacterRepository
 import com.artikelduel.data.DuelDatabase
 import com.artikelduel.data.DuelRepository
 import com.artikelduel.data.GermanNounPack
+import com.artikelduel.data.MIGRATION_1_2
 import com.artikelduel.domain.*
 import com.artikelduel.feedback.SpeechHelper
+import com.artikelduel.shop.CharacterShopScreen
+import com.artikelduel.shop.CharacterShopViewModel
 import com.artikelduel.ui.DuelColors
 import com.artikelduel.ui.DuelTheme
 import com.artikelduel.ui.LobbyScreen
@@ -41,24 +43,29 @@ import java.util.Locale
 
 /**
  * The ONLY class the host app needs to know. Create once (Application / DI singleton).
- * Pass a different [ContentPack] to change the content (e.g. English grammar) and a different
- * [CharacterStore] when coin-unlocked characters arrive (Step 2).
+ * Pass a different [ContentPack] to change the content (e.g. English grammar).
+ * Hero progression (coins, unlocks, Lv 1..5, equipped hero) is persisted in Room via [characters].
  */
-class DuelModule(context: Context, pack: ContentPack? = null, characterStore: CharacterStore? = null) {
+class DuelModule(context: Context, pack: ContentPack? = null) {
     private val appContext = context.applicationContext
-    private val db = Room.databaseBuilder(appContext, DuelDatabase::class.java, "artikel_duel.db").build()
+    private val db = Room.databaseBuilder(appContext, DuelDatabase::class.java, "artikel_duel.db")
+        .addMigrations(MIGRATION_1_2)
+        .build()
     val repository = DuelRepository(db, pack ?: GermanNounPack(db.nounDao()))
+    val characters = CharacterRepository(db)
     private val catalog = SpriteCatalog(SpriteResolver(appContext))
-    private val store: CharacterStore = characterStore ?: PrefsCharacterStore(appContext)
 
     fun lobbyFactory(request: DuelLaunchRequest? = null) =
         viewModelFactory { initializer { LobbyViewModel(repository, request) } }
+
+    fun shopFactory() =
+        viewModelFactory { initializer { CharacterShopViewModel(repository, characters, catalog) } }
 
     fun battleFactory(config: DuelConfig, characterId: String? = null, onFinished: (DuelResult) -> Unit = {}) =
         viewModelFactory {
             initializer {
                 BattleViewModel(
-                    repository, config, characterId, catalog, store,
+                    repository, config, characterId, catalog, characters,
                     SpeechHelper(appContext, Locale.forLanguageTag(repository.pack.speechLocale)),
                     onFinished,
                 )
@@ -70,6 +77,7 @@ class DuelModule(context: Context, pack: ContentPack? = null, characterStore: Ch
 object DuelEventRoute {
     const val BASE = "event/duel"
     const val PATTERN = "$BASE?modifier={modifier}&category={category}&level={level}&auto={auto}&event={event}&title={title}"
+    const val SHOP = "$BASE/shop"
     const val BATTLE_PATTERN = "$BASE/battle?enemy={enemy}&modifier={modifier}&category={category}&level={level}&event={event}&character={character}"
     private val lobbyArgs = listOf("modifier", "category", "level", "auto", "event", "title")
     private val battleArgs = listOf("enemy", "modifier", "category", "level", "event", "character")
@@ -116,7 +124,22 @@ fun NavGraphBuilder.duelEventGraph(
         DuelTheme {
             Surface(Modifier.fillMaxSize(), color = DuelColors.Bg, contentColor = DuelColors.Text) {
                 androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().systemBarsPadding()) {
-                    LobbyScreen(ui, vm, onStart = { cfg -> nav.navigate(DuelEventRoute.battle(cfg)) }, onExit = onExit)
+                    LobbyScreen(
+                        ui, vm, onStart = { cfg -> nav.navigate(DuelEventRoute.battle(cfg)) }, onExit = onExit,
+                        onOpenShop = { nav.navigate(DuelEventRoute.SHOP) },
+                    )
+                }
+            }
+        }
+    }
+
+    composable(DuelEventRoute.SHOP) {
+        val vm: CharacterShopViewModel = viewModel(factory = module.shopFactory())
+        val ui by vm.ui.collectAsStateWithLifecycle()
+        DuelTheme {
+            Surface(Modifier.fillMaxSize(), color = DuelColors.Bg, contentColor = DuelColors.Text) {
+                androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().systemBarsPadding()) {
+                    CharacterShopScreen(ui, vm, onBack = { nav.popBackStack() })
                 }
             }
         }

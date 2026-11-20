@@ -3,6 +3,7 @@ package com.artikelduel.battle
 import android.content.Context
 import androidx.annotation.DrawableRes
 import androidx.compose.ui.graphics.Color
+import com.artikelduel.domain.CharacterRules
 import com.artikelduel.domain.Enemy
 
 enum class SpritePose { Idle, Attack, Hurt }
@@ -42,7 +43,7 @@ data class CharacterSpriteSet(
     }
 }
 
-/** A playable hero. Step 2 (coin unlocks) only has to flip [unlocked] / read [price]. */
+/** A playable hero (art + accent). Ownership / level live in Room (CharacterRepository); [price] is the Lv 1 unlock cost. */
 data class CharacterAsset(
     val id: String,
     val displayName: String,
@@ -110,5 +111,5 @@ class SpriteCatalog(private val resolver: SpriteResolver) {
     }
 
     private fun hero(id: String, name: String, accent: Long) =
-        CharacterAsset(id, name, resolver.set("player_$id"), Color(accent))
+        CharacterAsset(id, name, resolver.set("player_$id"), Color(accent), price = CharacterRules.unlockCost(id))
 }

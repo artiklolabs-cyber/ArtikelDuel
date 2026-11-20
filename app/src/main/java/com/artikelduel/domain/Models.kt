@@ -111,6 +111,7 @@ data class DuelConfig(
     val level: String? = null,
     val seed: Long? = null,                // fixed seed => same deck order (daily challenge)
     val playerMaxHp: Int = 100,
+    val characterLevel: Int = 1,           // equipped hero level 1..5: scales hit damage and max HP (CharacterRules)
     val eventId: String? = null,           // set when launched from the host app's Event button
 )
 

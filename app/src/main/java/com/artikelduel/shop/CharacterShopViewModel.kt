@@ -1,0 +1,86 @@
+package com.artikelduel.shop
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.artikelduel.battle.SpriteCatalog
+import com.artikelduel.data.CharacterRepository
+import com.artikelduel.data.DuelRepository
+import com.artikelduel.data.ShopResult
+import com.artikelduel.domain.CharacterRules
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.launch
+
+/** One-shot banner shown at the top of the shop. [id] re-triggers the auto-dismiss for repeated messages. */
+data class ShopMessage(val id: Long, val text: String, val isError: Boolean)
+
+data class ShopUiState(
+    val coins: Int = 0,
+    val characters: List<PlayerCharacter> = emptyList(),
+    val message: ShopMessage? = null,
+)
+
+/** Coin balance + hero list + unlock / level-up / equip. All money logic is in CharacterRepository (transactional). */
+class CharacterShopViewModel(
+    repo: DuelRepository,
+    private val characters: CharacterRepository,
+    private val catalog: SpriteCatalog,
+) : ViewModel() {
+
+    private val message = MutableStateFlow<ShopMessage?>(null)
+    private var messageJob: Job? = null
+    private var msgSeq = 0L
+    private var busy = false                       // one purchase at a time: double taps can't pay twice
+
+    val ui: StateFlow<ShopUiState> = combine(repo.playerStats, characters.progress, message) { stats, progress, msg ->
+        ShopUiState(
+            coins = stats?.coins ?: 0,
+            characters = catalog.characters.map { PlayerCharacter.from(it, progress) },
+            message = msg,
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ShopUiState())
+
+    fun unlock(id: String) = purchase(id) { characters.unlock(id) }
+
+    fun levelUp(id: String) = purchase(id) { characters.levelUp(id) }
+
+    fun equip(id: String) {
+        viewModelScope.launch {
+            if (characters.equip(id)) show("${nameOf(id)} equipped", isError = false)
+        }
+    }
+
+    fun dismissMessage() { messageJob?.cancel(); message.value = null }
+
+    private fun purchase(id: String, action: suspend () -> ShopResult) {
+        if (busy) return
+        busy = true
+        viewModelScope.launch {
+            try {
+                when (val r = action()) {
+                    is ShopResult.Success ->
+                        if (r.level <= 1) show("${nameOf(id)} unlocked!", isError = false)
+                        else show("${nameOf(id)} reached " +
+                            (if (r.level >= CharacterRules.MAX_LEVEL) "MAX (Lv. ${r.level})" else "Lv. ${r.level}") + "!", isError = false)
+                    is ShopResult.NotEnoughCoins -> show("Not enough coins - you need ${r.missing} more.", isError = true)
+                    ShopResult.AlreadyMaxed -> show("${nameOf(id)} is already at MAX level.", isError = false)
+                    ShopResult.AlreadyUnlocked -> show("${nameOf(id)} is already unlocked.", isError = false)
+                    ShopResult.NotUnlocked -> show("Unlock ${nameOf(id)} first.", isError = true)
+                    ShopResult.UnknownCharacter -> show("Unknown character.", isError = true)
+                }
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    private fun nameOf(id: String) = catalog.characters.firstOrNull { it.id == id }?.displayName ?: "Hero"
+
+    private fun show(text: String, isError: Boolean) {
+        val m = ShopMessage(++msgSeq, text, isError)
+        message.value = m
+        messageJob?.cancel()
+        messageJob = viewModelScope.launch { delay(2_600); if (message.value?.id == m.id) message.value = null }
+    }
+}

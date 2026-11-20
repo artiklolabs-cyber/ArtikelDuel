@@ -2,6 +2,7 @@ package com.artikelduel.battle
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.artikelduel.data.CharacterRepository
 import com.artikelduel.data.DuelRepository
 import com.artikelduel.domain.*
 import com.artikelduel.feedback.BattleCue
@@ -28,9 +29,9 @@ import kotlinx.coroutines.launch
 class BattleViewModel(
     private val repo: DuelRepository,
     startConfig: DuelConfig,
-    characterId: String?,
+    private val characterId: String?,          // optional override; null = the hero equipped in the shop
     private val catalog: SpriteCatalog,
-    private val characterStore: CharacterStore,
+    private val characters: CharacterRepository,
     private val speech: SpeechController,
     private val onFinished: (DuelResult) -> Unit = {},      // host hook: award event rewards, missions, analytics...
 ) : ViewModel() {
@@ -51,8 +52,7 @@ class BattleViewModel(
     private val _ui = MutableStateFlow(
         BattleUiState(
             choices = repo.pack.choices,
-            player = catalog.character(characterId ?: characterStore.equippedId()),
-            characters = catalog.characters,
+            player = catalog.character(characterId),     // placeholder until the equipped hero loads in startDuel()
             enemy = startConfig.enemy,
             enemyAsset = catalog.enemy(startConfig.enemy),
             hintsEnabled = startConfig.modifier.hintsEnabled,
@@ -92,13 +92,6 @@ class BattleViewModel(
 
     fun toggleSound() = _ui.update { it.copy(soundOn = !it.soundOn) }
 
-    fun selectCharacter(id: String) {
-        if (_ui.value.phase != BattlePhase.IDLE) return
-        val c = catalog.characters.firstOrNull { it.id == id && it.unlocked } ?: return
-        characterStore.equip(c.id)
-        _ui.update { it.copy(player = c) }
-    }
-
     /** Call from ON_PAUSE / ON_RESUME and while a dialog is open: card timers stop while paused. */
     fun setPaused(value: Boolean) { paused = value; if (value) speech.stop() }
 
@@ -127,12 +120,19 @@ class BattleViewModel(
             )
         }
         startJob = viewModelScope.launch {
+            // Resolve the hero first: its sprite set + level decide this duel's damage and max HP.
+            val progress = characters.current()
+            val heroId = characterId?.takeIf { progress.isUnlocked(it) } ?: progress.equippedId
+            val hero = catalog.character(heroId)
+            val level = progress.levelOf(hero.id) ?: 1
+            _ui.update { it.copy(player = hero, playerLevel = level) }
+
             val deck = repo.buildDeck(cfg)
             if (deck.isEmpty()) {
                 _ui.update { it.copy(loading = false, error = "No cards match these filters.") }
                 return@launch
             }
-            val e = DuelEngine(cfg, deck).also { engine = it }
+            val e = DuelEngine(cfg.copy(characterLevel = level), deck).also { engine = it }
             engineJob = e.state.onEach { st -> onEngineState(st) }.launchIn(viewModelScope)
             tickJob = viewModelScope.launch {
                 while (isActive) { delay(TICK_MS); if (!paused) e.tick(TICK_MS) }

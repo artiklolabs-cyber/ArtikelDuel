@@ -46,7 +46,7 @@ data class BattleUiState(
     val player: CharacterAsset = CharacterAsset.Placeholder,
     val enemy: Enemy = Enemy.ArtikelScout,
     val enemyAsset: EnemyAsset = EnemyAsset.Placeholder,
-    val characters: List<CharacterAsset> = emptyList(),
+    val playerLevel: Int = 1,              // equipped hero level 1..5 (drives damage + max HP in the engine)
     val playerHp: Int = 100, val playerMaxHp: Int = 100,
     val enemyHp: Int = 1, val enemyShield: Int = 0,
     val combo: Int = 0, val multiplier: Int = 1,

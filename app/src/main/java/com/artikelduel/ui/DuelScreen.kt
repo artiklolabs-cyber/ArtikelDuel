@@ -110,7 +110,8 @@ private fun BattleScreen(ui: DuelUiState, vm: DuelViewModel, speak: (String) -> 
     LaunchedEffect(event?.id) {
         when (event) {
             is DuelEvent.EnemyHit -> {
-                floats += FloatText(event.id, "-${event.damage}", C.Amber, true)
+                val total = event.hpDamage + event.shieldDamage
+                floats += FloatText(event.id, "-$total", C.Amber, true)
                 if (event.shieldBroken) floats += FloatText(event.id + 1_000_000, "SHIELD BROKEN", C.Der, true)
                 if (event.heal > 0) floats += FloatText(event.id + 2_000_000, "+${event.heal}", C.Heal, false)
             }
