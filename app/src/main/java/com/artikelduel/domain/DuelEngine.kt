@@ -90,6 +90,7 @@ class DuelEngine(private val config: DuelConfig, cards: List<DuelCard>) {
             combo = combo, maxCombo = maxOf(s.maxCombo, combo),
             score = s.score + (baseDmg * 10 * config.modifier.scoreMultiplier).roundToInt(),
             answered = s.answered + 1, correct = s.correct + 1,
+            quickHits = s.quickHits + if (quick) 1 else 0,
             correctIds = s.correctIds + card.id,
             lastEvent = DuelEvent.EnemyHit(
                 id = ++seq, hpDamage = s.enemyHp - hp, shieldDamage = absorbed,
@@ -140,6 +141,8 @@ class DuelEngine(private val config: DuelConfig, cards: List<DuelCard>) {
                 missed = s.missed, correctIds = s.correctIds,
                 packId = source.first().packId,
                 modifierId = config.modifier.id, eventId = config.eventId,
+                journeyNodeId = config.journeyNodeId,
+                playerHp = s.playerHp, playerMaxHp = s.playerMaxHp, correctCount = s.correct, quickHits = s.quickHits,
             ),
         )
     }

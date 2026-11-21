@@ -28,7 +28,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.artikelduel.data.JourneyReward
+import com.artikelduel.domain.DuelResult
 import com.artikelduel.domain.Outcome
+import com.artikelduel.domain.StarRating
 import com.artikelduel.ui.choiceColor
 import com.artikelduel.ui.DuelColors as C
 
@@ -50,6 +53,8 @@ fun BattleSummary(ui: BattleUiState, vm: BattleViewModel, onExit: () -> Unit, mo
         Outcome.TimeUp -> Triple("Time's Up!", C.Amber, Icons.Filled.HourglassBottom)
     }
     val shape = RoundedCornerShape(22.dp)
+    val journeyRun = r.journeyNodeId != null                    // launched from the Journey Map
+    val stars = ui.journeyReward?.stars ?: StarRating.starsFor(r)
 
     // scrim also swallows taps so nothing underneath can be pressed
     Box(modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.68f)).pointerInput(Unit) { detectTapGestures { } },
@@ -63,7 +68,8 @@ fun BattleSummary(ui: BattleUiState, vm: BattleViewModel, onExit: () -> Unit, mo
             // ── left pane: status, score, stats ──
             Column(Modifier.weight(0.46f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically)) {
-                Box(Modifier.graphicsLayer { scaleX = pop; scaleY = pop }.size(58.dp).clip(CircleShape)
+                if (journeyRun) StarsBanner(stars, shown)
+                else Box(Modifier.graphicsLayer { scaleX = pop; scaleY = pop }.size(58.dp).clip(CircleShape)
                     .background(accent.copy(alpha = 0.18f)).border(2.dp, accent, CircleShape), contentAlignment = Alignment.Center) {
                     Icon(icon, null, tint = accent, modifier = Modifier.size(32.dp))
                 }
@@ -107,6 +113,7 @@ fun BattleSummary(ui: BattleUiState, vm: BattleViewModel, onExit: () -> Unit, mo
                         }
                     }
                 }
+                if (journeyRun) JourneyRewardBox(ui.journeyReward, stars, r)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(vm::playAgain, Modifier.weight(1f).height(46.dp), shape = RoundedCornerShape(14.dp)) {
                         Text("Play Again", fontWeight = FontWeight.Bold)
@@ -118,7 +125,7 @@ fun BattleSummary(ui: BattleUiState, vm: BattleViewModel, onExit: () -> Unit, mo
                     }
                 }
                 TextButton({ vm.abandon(); onExit() }, Modifier.align(Alignment.CenterHorizontally)) {
-                    Text("Back to Lobby", color = C.Muted)
+                    Text(if (journeyRun) "Back to Map" else "Back to Lobby", color = C.Muted)
                 }
             }
         }
@@ -134,6 +141,45 @@ private fun StatTile(label: String, value: String, icon: ImageVector, tint: Colo
         Column {
             Text(value, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = C.Text, maxLines = 1)
             Text(label, fontSize = 10.sp, color = C.Muted, maxLines = 1)
+        }
+    }
+}
+
+/** 0-3 stars with a small pop-in. */
+@Composable
+private fun StarsBanner(stars: Int, shown: Boolean) {
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        repeat(3) { i ->
+            val on = i < stars
+            val scale by animateFloatAsState(if (shown && on) 1f else 0.72f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessLow), label = "star$i")
+            Icon(Icons.Filled.Star, null, tint = if (on) C.Amber else Color.White.copy(alpha = 0.16f),
+                modifier = Modifier.size(if (i == 1) 40.dp else 32.dp).graphicsLayer { scaleX = scale; scaleY = scale })
+        }
+    }
+}
+
+/** Journey payout: stars, bonus coins, the stage this run opened, and what the next star needs. */
+@Composable
+private fun JourneyRewardBox(reward: JourneyReward?, stars: Int, r: DuelResult) {
+    val shape = RoundedCornerShape(10.dp)
+    Column(Modifier.fillMaxWidth().clip(shape).background(C.CardDeep).border(1.dp, C.Amber.copy(alpha = 0.5f), shape)
+        .padding(horizontal = 12.dp, vertical = 7.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        when {
+            r.outcome != Outcome.Victory ->
+                Text("Defeat the opponent to earn stars and open the next stage.", color = C.Muted, fontSize = 12.sp)
+            reward == null -> Text("Saving stage result…", color = C.Muted, fontSize = 12.sp)
+            else -> {
+                val label = when (stars) { 1 -> "★ Stage cleared"; 2 -> "★★ Great run"; else -> "★★★ Perfect" }
+                Text(if (reward.bonusCoins > 0) "$label  ·  +${reward.bonusCoins} bonus coins" else label,
+                    color = C.Amber, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                reward.unlockedTitle?.let { Text("Unlocked: $it", color = C.Heal, fontSize = 12.sp) }
+                if (reward.bonusCoins == 0) Text("Best: ${reward.bestStars}★. Beat it for bonus coins.", color = C.Muted, fontSize = 12.sp)
+            }
+        }
+        when (stars) {
+            1 -> Text("★★ needs ${StarRating.TWO_STAR_ACCURACY}%+ accuracy or ${StarRating.TWO_STAR_HP_PERCENT}% HP left", color = C.Muted, fontSize = 11.sp)
+            2 -> Text("★★★ needs ${StarRating.THREE_STAR_ACCURACY}%+ accuracy with fast or clean play", color = C.Muted, fontSize = 11.sp)
+            else -> {}
         }
     }
 }

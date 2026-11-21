@@ -1,5 +1,6 @@
 package com.artikelduel.battle
 
+import com.artikelduel.data.JourneyReward
 import com.artikelduel.domain.*
 import com.artikelduel.feedback.SpeechState
 
@@ -77,6 +78,7 @@ data class BattleUiState(
     // end of duel
     val weaknessCount: Int = 0,
     val result: DuelResult? = null,
+    val journeyReward: JourneyReward? = null,   // set after a Journey stage result is stored (stars, bonus coins, unlock)
 ) {
     /** Taps are accepted only between rounds; this is what makes rapid tapping safe. */
     val inputEnabled: Boolean

@@ -21,7 +21,18 @@ class DuelRepository(private val db: DuelDatabase, val pack: ContentPack) {
             val cards = pack.cardsByIds(ids)
             if (cards.isNotEmpty()) return cards
         }
-        return pack.cards(config.category, config.level)
+        var cards = pack.cards(config.category, config.level)
+        // Tiny categories: top up with the same category's words from the nearest other levels.
+        if (config.minDeckSize > cards.size && config.category != null) {
+            val have = cards.map { it.id }.toSet()
+            val zones = JourneyGenerator.ZONES
+            val target = zones.indexOf(config.level)
+            val extra = pack.cards(config.category, null).filter { it.id !in have }
+                .sortedBy { kotlin.math.abs(zones.indexOf(it.level) - target) }
+                .take(config.minDeckSize - cards.size)
+            cards = cards + extra
+        }
+        return cards
     }
 
     /** Persists weaknesses + stats in one transaction. */

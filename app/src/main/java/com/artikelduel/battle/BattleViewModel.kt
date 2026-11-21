@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.artikelduel.data.CharacterRepository
 import com.artikelduel.data.DuelRepository
+import com.artikelduel.data.JourneyRepository
 import com.artikelduel.domain.*
 import com.artikelduel.feedback.BattleCue
 import com.artikelduel.feedback.SpeechController
@@ -32,6 +33,7 @@ class BattleViewModel(
     private val characterId: String?,          // optional override; null = the hero equipped in the shop
     private val catalog: SpriteCatalog,
     private val characters: CharacterRepository,
+    private val journey: JourneyRepository,
     private val speech: SpeechController,
     private val onFinished: (DuelResult) -> Unit = {},      // host hook: award event rewards, missions, analytics...
 ) : ViewModel() {
@@ -98,7 +100,8 @@ class BattleViewModel(
     fun onFloatExpired(id: Long) = _ui.update { s -> s.copy(floats = s.floats.filterNot { it.id == id }) }
 
     fun playAgain() = startDuel(config)
-    fun practiceWeaknesses() = startDuel(config.copy(modifier = DuelModifier.WeaknessRevenge))
+    // a weakness drill is practice, not a stage attempt: it must never award Journey stars
+    fun practiceWeaknesses() = startDuel(config.copy(modifier = DuelModifier.WeaknessRevenge, journeyNodeId = null))
     fun abandon() = stopEngine()
 
     // ───────────── duel lifecycle ─────────────
@@ -110,7 +113,7 @@ class BattleViewModel(
         _timer.value = BattleTimer()
         _ui.update {
             it.copy(
-                loading = true, error = null, result = null, card = null,
+                loading = true, error = null, result = null, journeyReward = null, card = null,
                 enemy = cfg.enemy, enemyAsset = catalog.enemy(cfg.enemy), hintsEnabled = cfg.modifier.hintsEnabled,
                 phase = BattlePhase.IDLE, playerPose = SpritePose.Idle, enemyPose = SpritePose.Idle,
                 playerLunging = false, enemyLunging = false, playerDown = false, enemyDown = false,
@@ -181,7 +184,14 @@ class BattleViewModel(
         resultHandled = true
         _ui.update { it.copy(result = r, phase = BattlePhase.IDLE, playerLunging = false, enemyLunging = false, projectile = null) }
         _cues.tryEmit(if (r.outcome == Outcome.Victory) BattleCue.Victory else BattleCue.Defeat)
-        viewModelScope.launch { repo.recordResult(r); onFinished(r) }     // Room: weaknesses + stats, then host hook
+        viewModelScope.launch {
+            repo.recordResult(r)                                            // Room: weaknesses + stats
+            if (r.journeyNodeId != null) {                                  // Journey stage: stars, bonus coins, unlock
+                val reward = journey.complete(r)
+                _ui.update { it.copy(journeyReward = reward) }
+            }
+            onFinished(r)                                                   // host hook
+        }
     }
 
     // ───────────── round animation timeline ─────────────

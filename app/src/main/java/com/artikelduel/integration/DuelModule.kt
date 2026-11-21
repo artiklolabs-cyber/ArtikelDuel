@@ -29,15 +29,24 @@ import com.artikelduel.data.CharacterRepository
 import com.artikelduel.data.DuelDatabase
 import com.artikelduel.data.DuelRepository
 import com.artikelduel.data.GermanNounPack
+import com.artikelduel.data.JourneyRepository
 import com.artikelduel.data.MIGRATION_1_2
+import com.artikelduel.data.MIGRATION_2_3
+import com.artikelduel.data.SheetSyncRepository
 import com.artikelduel.domain.*
 import com.artikelduel.feedback.SpeechHelper
+import com.artikelduel.journey.JourneyMapScreen
+import com.artikelduel.journey.JourneyMapViewModel
 import com.artikelduel.shop.CharacterShopScreen
 import com.artikelduel.shop.CharacterShopViewModel
 import com.artikelduel.ui.DuelColors
 import com.artikelduel.ui.DuelTheme
 import com.artikelduel.ui.LobbyScreen
 import com.artikelduel.ui.LobbyViewModel
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.util.Locale
 
@@ -45,15 +54,25 @@ import java.util.Locale
  * The ONLY class the host app needs to know. Create once (Application / DI singleton).
  * Pass a different [ContentPack] to change the content (e.g. English grammar).
  * Hero progression (coins, unlocks, Lv 1..5, equipped hero) is persisted in Room via [characters].
+ * Words come from the Google Sheet: [sync] caches them in Room (offline-first) and auto-syncs on launch;
+ * [journey] holds the map stages and 3-star progress.
  */
 class DuelModule(context: Context, pack: ContentPack? = null) {
     private val appContext = context.applicationContext
     private val db = Room.databaseBuilder(appContext, DuelDatabase::class.java, "artikel_duel.db")
-        .addMigrations(MIGRATION_1_2)
+        .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
         .build()
-    val repository = DuelRepository(db, pack ?: GermanNounPack(db.nounDao()))
+    val sync = SheetSyncRepository(appContext, db)
+    val repository = DuelRepository(db, pack ?: GermanNounPack(db.nounDao(), sync::ensureSeeded))
     val characters = CharacterRepository(db)
+    val journey = JourneyRepository(db)
     private val catalog = SpriteCatalog(SpriteResolver(appContext))
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    init {
+        // On launch: seed from the bundled CSV if needed, then refresh from the sheet in the background (throttled).
+        scope.launch { sync.autoSync() }
+    }
 
     fun lobbyFactory(request: DuelLaunchRequest? = null) =
         viewModelFactory { initializer { LobbyViewModel(repository, request) } }
@@ -61,11 +80,14 @@ class DuelModule(context: Context, pack: ContentPack? = null) {
     fun shopFactory() =
         viewModelFactory { initializer { CharacterShopViewModel(repository, characters, catalog) } }
 
+    fun journeyFactory() =
+        viewModelFactory { initializer { JourneyMapViewModel(repository, journey, sync) } }
+
     fun battleFactory(config: DuelConfig, characterId: String? = null, onFinished: (DuelResult) -> Unit = {}) =
         viewModelFactory {
             initializer {
                 BattleViewModel(
-                    repository, config, characterId, catalog, characters,
+                    repository, config, characterId, catalog, characters, journey,
                     SpeechHelper(appContext, Locale.forLanguageTag(repository.pack.speechLocale)),
                     onFinished,
                 )
@@ -78,9 +100,14 @@ object DuelEventRoute {
     const val BASE = "event/duel"
     const val PATTERN = "$BASE?modifier={modifier}&category={category}&level={level}&auto={auto}&event={event}&title={title}"
     const val SHOP = "$BASE/shop"
-    const val BATTLE_PATTERN = "$BASE/battle?enemy={enemy}&modifier={modifier}&category={category}&level={level}&event={event}&character={character}"
+    const val JOURNEY = "$BASE/journey"
+    const val BATTLE_PATTERN = "$BASE/battle?enemy={enemy}&modifier={modifier}&category={category}&level={level}&event={event}&character={character}" +
+        "&journey={journey}&ehp={ehp}&esh={esh}&eatk={eatk}&erew={erew}&mindeck={mindeck}"
     private val lobbyArgs = listOf("modifier", "category", "level", "auto", "event", "title")
-    private val battleArgs = listOf("enemy", "modifier", "category", "level", "event", "character")
+    private val battleArgs = listOf(
+        "enemy", "modifier", "category", "level", "event", "character",
+        "journey", "ehp", "esh", "eatk", "erew", "mindeck",     // Journey stage: node id + scaled enemy stats + deck top-up
+    )
     internal fun lobbyArgNames() = lobbyArgs
     internal fun battleArgNames() = battleArgs
     private fun enc(v: String?) = Uri.encode(v.orEmpty())
@@ -95,7 +122,9 @@ object DuelEventRoute {
     /** Straight into the landscape arena (journey levels, missions, PvP will call this). */
     fun battle(config: DuelConfig, characterId: String? = null) =
         "$BASE/battle?enemy=${enc(config.enemy.id)}&modifier=${enc(config.modifier.id)}&category=${enc(config.category)}" +
-            "&level=${enc(config.level)}&event=${enc(config.eventId)}&character=${enc(characterId)}"
+            "&level=${enc(config.level)}&event=${enc(config.eventId)}&character=${enc(characterId)}" +
+            "&journey=${enc(config.journeyNodeId)}&ehp=${config.enemy.maxHp}&esh=${config.enemy.maxShield}" +
+            "&eatk=${config.enemy.attack}&erew=${config.enemy.reward}&mindeck=${config.minDeckSize}"
 }
 
 /**
@@ -127,6 +156,22 @@ fun NavGraphBuilder.duelEventGraph(
                     LobbyScreen(
                         ui, vm, onStart = { cfg -> nav.navigate(DuelEventRoute.battle(cfg)) }, onExit = onExit,
                         onOpenShop = { nav.navigate(DuelEventRoute.SHOP) },
+                        onOpenJourney = { nav.navigate(DuelEventRoute.JOURNEY) },
+                    )
+                }
+            }
+        }
+    }
+
+    composable(DuelEventRoute.JOURNEY) {
+        val vm: JourneyMapViewModel = viewModel(factory = module.journeyFactory())
+        val ui by vm.ui.collectAsStateWithLifecycle()
+        DuelTheme {
+            Surface(Modifier.fillMaxSize(), color = DuelColors.Bg, contentColor = DuelColors.Text) {
+                androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().systemBarsPadding()) {
+                    JourneyMapScreen(
+                        ui, vm, onStart = { cfg -> nav.navigate(DuelEventRoute.battle(cfg)) },
+                        onBack = { nav.popBackStack() },
                     )
                 }
             }
@@ -151,11 +196,20 @@ fun NavGraphBuilder.duelEventGraph(
     ) { entry ->
         fun arg(k: String) = entry.arguments?.getString(k).orEmpty().ifBlank { null }
         val modifier = DuelModifier.byId(arg("modifier")) ?: DuelModifier.Standard
+        // Journey stages pass scaled enemy stats; the enemy id still selects the sprites.
+        val baseEnemy = Enemy.byId(arg("enemy")) ?: Enemy.ArtikelScout
+        val enemy = baseEnemy.copy(
+            maxHp = arg("ehp")?.toIntOrNull() ?: baseEnemy.maxHp,
+            maxShield = arg("esh")?.toIntOrNull() ?: baseEnemy.maxShield,
+            attack = arg("eatk")?.toIntOrNull() ?: baseEnemy.attack,
+            reward = arg("erew")?.toIntOrNull() ?: baseEnemy.reward,
+        )
         val config = DuelConfig(
-            enemy = Enemy.byId(arg("enemy")) ?: Enemy.ArtikelScout, modifier = modifier,
+            enemy = enemy, modifier = modifier,
             category = arg("category"), level = arg("level"),
             seed = if (modifier.id == DuelModifier.DailyChallenge.id) LocalDate.now().toEpochDay() else null,
             eventId = arg("event"),
+            journeyNodeId = arg("journey"), minDeckSize = arg("mindeck")?.toIntOrNull() ?: 0,
         )
         val vm: BattleViewModel = viewModel(factory = module.battleFactory(config, arg("character"), onResult))
         DuelTheme { BattleRoute(vm, onExit = { nav.popBackStack() }) }

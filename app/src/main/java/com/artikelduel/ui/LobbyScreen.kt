@@ -5,7 +5,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -25,6 +27,7 @@ import com.artikelduel.ui.DuelColors as C
 fun LobbyScreen(
     ui: LobbyUiState, vm: LobbyViewModel, onStart: (DuelConfig) -> Unit, onExit: () -> Unit,
     onOpenShop: () -> Unit = {},
+    onOpenJourney: () -> Unit = {},
 ) {
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp).padding(top = 4.dp, bottom = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -45,7 +48,8 @@ fun LobbyScreen(
                     MiniStat("Best", "${st.highScore}"); MiniStat("Combo", "x${st.bestCombo}")
                 }
             }
-            HeroesEntry(onOpenShop)
+            EntryCard(Icons.Filled.Map, "Journey Map", "A1 → B2 stages, 3 stars each, boss gates", highlight = true, onClick = onOpenJourney)
+            EntryCard(Icons.Filled.Shield, "Heroes", "Unlock & level up characters (Lv. 1-5)", onClick = onOpenShop)
             ChipRow("Category", listOf<String?>(null) + ui.categories, ui.category, { it ?: "All" }, vm::setCategory)
             ChipRow("Level", listOf<String?>(null) + ui.levels, ui.level, { it ?: "Mixed" }, vm::setLevel)
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -73,19 +77,20 @@ fun LobbyScreen(
     }
 }
 
-/** Entry card to the Character Shop & Upgrade screen. */
+/** Tappable card leading to another screen (Journey Map, Character Shop). */
 @Composable
-private fun HeroesEntry(onClick: () -> Unit) {
+private fun EntryCard(icon: ImageVector, title: String, subtitle: String, highlight: Boolean = false, onClick: () -> Unit) {
     val shape = RoundedCornerShape(14.dp)
     Row(
-        Modifier.fillMaxWidth().clip(shape).background(C.Card).border(1.dp, C.Amber.copy(alpha = 0.6f), shape)
+        Modifier.fillMaxWidth().clip(shape).background(if (highlight) C.Amber.copy(alpha = 0.12f) else C.Card)
+            .border(if (highlight) 1.5.dp else 1.dp, C.Amber.copy(alpha = if (highlight) 0.9f else 0.6f), shape)
             .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Icon(Icons.Filled.Shield, null, tint = C.Amber)
+        Icon(icon, null, tint = C.Amber)
         Column(Modifier.weight(1f)) {
-            Text("Heroes", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = C.Text)
-            Text("Unlock & level up characters (Lv. 1-5)", fontSize = 12.sp, color = C.Muted)
+            Text(title, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = C.Text)
+            Text(subtitle, fontSize = 12.sp, color = C.Muted)
         }
         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = C.Muted)
     }

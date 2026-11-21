@@ -5,11 +5,33 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
+/**
+ * One noun from the sheet. [id] is a stable hash of level+word+article+category (see SheetImport), so weaknesses
+ * survive a re-sync. [rowIdx] = position in the sheet (keeps the author's category order on the map).
+ */
 @Entity(tableName = "nouns")
 data class NounEntity(
     @PrimaryKey val id: Long, val word: String, val article: String,
     val english: String, val bengali: String, val category: String, val level: String,
+    val plural: String, val iconKey: String, val rowIdx: Int,
 )
+
+/** Best result per Journey node. Unlock state is derived from these (>= 1 star opens the next node). */
+@Entity(tableName = "journey_progress")
+data class JourneyProgressEntity(
+    @PrimaryKey val nodeId: String,
+    val stars: Int, val bestAccuracy: Int, val completedAt: Long,
+)
+
+/** Single row (id = 0): when the noun table was last replaced, from where, and how many rows. */
+@Entity(tableName = "sync_meta")
+data class SyncMetaEntity(
+    @PrimaryKey val id: Int = 0,
+    val lastSyncAt: Long, val source: String, val rowCount: Int,
+)
+
+/** Result row of the (level, category) aggregation behind the Journey Map. */
+data class CategoryCountRow(val level: String, val category: String, val cnt: Int, val firstRow: Int, val iconKey: String)
 
 /** A card the player got wrong. Removed after 3 correct answers in a row ("mastered"). */
 @Entity(tableName = "weaknesses", primaryKeys = ["packId", "cardId"])
@@ -40,6 +62,22 @@ data class EquippedCharacterEntity(@PrimaryKey val slot: Int = 0, val characterI
     suspend fun filter(category: String?, level: String?): List<NounEntity>
     @Query("SELECT * FROM nouns WHERE id IN (:ids)") suspend fun byIds(ids: Collection<Long>): List<NounEntity>
     @Query("SELECT DISTINCT category FROM nouns ORDER BY category") suspend fun categories(): List<String>
+    @Query("DELETE FROM nouns") suspend fun deleteAll()
+    @Query("SELECT level, category, COUNT(*) AS cnt, MIN(rowIdx) AS firstRow, MIN(iconKey) AS iconKey FROM nouns GROUP BY level, category")
+    fun observeCategoryCounts(): Flow<List<CategoryCountRow>>
+    @Query("SELECT level, category, COUNT(*) AS cnt, MIN(rowIdx) AS firstRow, MIN(iconKey) AS iconKey FROM nouns GROUP BY level, category")
+    suspend fun categoryCounts(): List<CategoryCountRow>
+}
+
+@Dao interface JourneyDao {
+    @Query("SELECT * FROM journey_progress") fun observe(): Flow<List<JourneyProgressEntity>>
+    @Query("SELECT * FROM journey_progress WHERE nodeId = :id") suspend fun find(id: String): JourneyProgressEntity?
+    @Upsert suspend fun upsert(e: JourneyProgressEntity)
+}
+
+@Dao interface SyncMetaDao {
+    @Query("SELECT * FROM sync_meta WHERE id = 0") suspend fun get(): SyncMetaEntity?
+    @Upsert suspend fun upsert(e: SyncMetaEntity)
 }
 
 @Dao interface WeaknessDao {
@@ -72,14 +110,17 @@ data class EquippedCharacterEntity(@PrimaryKey val slot: Int = 0, val characterI
     entities = [
         NounEntity::class, WeaknessEntity::class, PlayerStatsEntity::class,
         CharacterProgressEntity::class, EquippedCharacterEntity::class,
+        JourneyProgressEntity::class, SyncMetaEntity::class,
     ],
-    version = 2, exportSchema = false,
+    version = 3, exportSchema = false,
 )
 abstract class DuelDatabase : RoomDatabase() {
     abstract fun nounDao(): NounDao
     abstract fun weaknessDao(): WeaknessDao
     abstract fun statsDao(): StatsDao
     abstract fun characterDao(): CharacterDao
+    abstract fun journeyDao(): JourneyDao
+    abstract fun syncMetaDao(): SyncMetaDao
 }
 
 /** v1 -> v2: adds hero progression. Existing coins / weaknesses / nouns are untouched. */
@@ -87,5 +128,20 @@ val MIGRATION_1_2 = object : Migration(1, 2) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("CREATE TABLE IF NOT EXISTS `character_progress` (`id` TEXT NOT NULL, `level` INTEGER NOT NULL, PRIMARY KEY(`id`))")
         db.execSQL("CREATE TABLE IF NOT EXISTS `equipped_character` (`slot` INTEGER NOT NULL, `characterId` TEXT NOT NULL, PRIMARY KEY(`slot`))")
+    }
+}
+
+/**
+ * v2 -> v3: the noun table becomes a sheet cache (new columns, stable ids) and the journey tables appear.
+ * Old demo nouns are dropped (they are re-imported from the bundled/synced sheet) and the weakness list is
+ * cleared because its card ids referred to those demo rows. Coins, XP and heroes are untouched.
+ */
+val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("DROP TABLE IF EXISTS `nouns`")
+        db.execSQL("CREATE TABLE IF NOT EXISTS `nouns` (`id` INTEGER NOT NULL, `word` TEXT NOT NULL, `article` TEXT NOT NULL, `english` TEXT NOT NULL, `bengali` TEXT NOT NULL, `category` TEXT NOT NULL, `level` TEXT NOT NULL, `plural` TEXT NOT NULL, `iconKey` TEXT NOT NULL, `rowIdx` INTEGER NOT NULL, PRIMARY KEY(`id`))")
+        db.execSQL("DELETE FROM `weaknesses`")
+        db.execSQL("CREATE TABLE IF NOT EXISTS `journey_progress` (`nodeId` TEXT NOT NULL, `stars` INTEGER NOT NULL, `bestAccuracy` INTEGER NOT NULL, `completedAt` INTEGER NOT NULL, PRIMARY KEY(`nodeId`))")
+        db.execSQL("CREATE TABLE IF NOT EXISTS `sync_meta` (`id` INTEGER NOT NULL, `lastSyncAt` INTEGER NOT NULL, `source` TEXT NOT NULL, `rowCount` INTEGER NOT NULL, PRIMARY KEY(`id`))")
     }
 }

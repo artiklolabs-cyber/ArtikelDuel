@@ -33,6 +33,7 @@ import com.artikelduel.domain.DuelCard
 import com.artikelduel.feedback.SpeechState
 import com.artikelduel.ui.ActionPill
 import com.artikelduel.ui.choiceColor
+import com.artikelduel.ui.CategoryBadge
 import com.artikelduel.ui.DuelColors as C
 import kotlin.math.ceil
 import kotlin.math.roundToInt
@@ -127,8 +128,11 @@ private fun WordCard(ui: BattleUiState, vm: BattleViewModel, modifier: Modifier)
                     fontSize = when { card.prompt.length > 12 -> 30.sp; card.prompt.length > 9 -> 36.sp; else -> 44.sp },
                     maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                 AnimatedVisibility(!showPanel) {
-                    Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Tag(card.level, C.Amber); Tag(card.category, C.Muted)
+                    Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        CategoryBadge(card.category, card.iconKey, 22.dp)
+                        Tag(card.level, C.Amber)
+                        Tag(card.category, C.Muted, Modifier.weight(1f, fill = false))   // long names ellipsize, never widen the card
                     }
                 }
             }
@@ -172,6 +176,7 @@ private fun HintPanel(card: DuelCard) {
         .padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         card.hints["en"]?.let { HintLine("EN", it, C.Text) }
         card.hints["bn"]?.let { HintLine("বাংলা", it, C.Amber) }
+        card.hints["plural"]?.let { HintLine("PLURAL", it, C.Text) }
         card.hints["note"]?.let { HintLine("CLUE", it, C.Text) }
         if (card.hints.isEmpty()) Text("No hint for this word.", color = C.Muted, fontSize = 13.sp)
     }
@@ -185,8 +190,9 @@ private fun HintLine(label: String, text: String, color: Color) = Row(
 }
 
 @Composable
-private fun Tag(text: String, color: Color) = Text(text, color = color, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
-    modifier = Modifier.clip(RoundedCornerShape(8.dp)).border(1.dp, color.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
+private fun Tag(text: String, color: Color, modifier: Modifier = Modifier) = Text(text, color = color, fontSize = 11.sp,
+    fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+    modifier = modifier.clip(RoundedCornerShape(8.dp)).border(1.dp, color.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
         .padding(horizontal = 8.dp, vertical = 2.dp))
 
 // ───────────────────────── der / die / das ─────────────────────────

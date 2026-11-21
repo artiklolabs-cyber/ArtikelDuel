@@ -1,0 +1,433 @@
+package com.artikelduel.journey
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.*
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.artikelduel.data.JourneyNodeState
+import com.artikelduel.data.SyncState
+import com.artikelduel.data.SyncStatus
+import com.artikelduel.domain.DuelConfig
+import com.artikelduel.domain.JourneyRewards
+import com.artikelduel.ui.CategoryBadge
+import com.artikelduel.ui.CategoryStyle
+import com.artikelduel.ui.DuelColors as C
+import kotlin.math.sin
+
+private val ITEM_H = 124.dp
+private val BossRed = Color(0xFFD64550)
+private val DarkText = Color(0xFF1A0F00)
+private val TrackColor = Color(0xFF2B221C)
+private val ZoneColors = listOf(Color(0xFF5BD6A0), Color(0xFF6EA8FE), Color(0xFFC792EA), Color(0xFFFF7A8A))
+
+/** Horizontal position (0..1 of the width) of the path point at list index [k]: a gentle S-curve; banners sit centred. */
+private fun pathX(items: List<MapItem>, k: Int): Float =
+    if (items[k] is MapItem.ZoneHeader) 0.5f else 0.5f + 0.27f * sin(k * 0.95f)
+
+private fun cleared(items: List<MapItem>, k: Int): Boolean = when (val entry = items[k]) {
+    is MapItem.Stage -> entry.state.stars >= 1
+    is MapItem.ZoneHeader -> k == 0 || cleared(items, k - 1)       // a zone banner opens once the previous boss fell
+}
+
+/**
+ * Candy-Crush style vertical journey: A1 at the bottom, B2 at the top, winding path, 0-3 star nodes,
+ * auto-scrolls to the active node, preview sheet on tap, sync pill + refresh / import in the header.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun JourneyMapScreen(ui: JourneyUiState, vm: JourneyMapViewModel, onStart: (DuelConfig) -> Unit, onBack: () -> Unit) {
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> if (uri != null) vm.import(uri) }
+    var menu by remember { mutableStateOf(false) }
+
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            // ── header ──
+            Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = C.Text) }
+                Column(Modifier.weight(1f)) {
+                    Text("Journey", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = C.Amber)
+                    Text("A1 → A2 → B1 → B2", fontSize = 12.sp, color = C.Muted)
+                }
+                Pill(Icons.Filled.Star, "${ui.totalStars}/${ui.maxStars}", C.Amber)
+                Spacer(Modifier.width(6.dp))
+                Pill(Icons.Filled.MonetizationOn, "${ui.coins}", C.Das)
+                IconButton({ vm.refresh() }, enabled = ui.sync.state != SyncState.Syncing) {
+                    Icon(Icons.Filled.Refresh, "Refresh words", tint = C.Text)
+                }
+                Box {
+                    IconButton({ menu = true }) { Icon(Icons.Filled.MoreVert, "More", tint = C.Text) }
+                    DropdownMenu(menu, { menu = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Import CSV file…", color = C.Text) },
+                            leadingIcon = { Icon(Icons.Filled.FolderOpen, null, tint = C.Amber) },
+                            onClick = { menu = false; picker.launch("*/*") },
+                        )
+                    }
+                }
+            }
+            SyncPill(ui.sync, Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+
+            // ── map ──
+            if (!ui.loaded) {
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        CircularProgressIndicator(color = C.Amber)
+                        Text("Preparing your words…", color = C.Muted)
+                    }
+                }
+            } else {
+                JourneyList(ui, vm, Modifier.weight(1f).fillMaxWidth())
+            }
+        }
+
+        AnimatedVisibility(
+            visible = ui.message != null,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp),
+            enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically(),
+        ) {
+            Text(ui.message.orEmpty(), color = C.Text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clip(RoundedCornerShape(14.dp)).background(C.Surface)
+                    .border(1.dp, C.Amber, RoundedCornerShape(14.dp)).clickable { vm.dismissMessage() }
+                    .padding(horizontal = 16.dp, vertical = 12.dp))
+        }
+    }
+
+    // auto-dismiss the banner
+    LaunchedEffect(ui.message) { if (ui.message != null) { kotlinx.coroutines.delay(2_800); vm.dismissMessage() } }
+
+    ui.selected?.let { st ->
+        ModalBottomSheet(
+            onDismissRequest = vm::dismissSheet, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = C.Card, contentColor = C.Text,
+        ) {
+            LevelPreview(st) { vm.dismissSheet(); onStart(vm.configFor(st)) }
+        }
+    }
+}
+
+// ───────────────────────────── map list ─────────────────────────────
+
+@Composable
+private fun JourneyList(ui: JourneyUiState, vm: JourneyMapViewModel, modifier: Modifier) {
+    val items = ui.items
+    val shown = remember(items) { items.asReversed() }                  // top of the screen = last stage
+    val listState = rememberLazyListState()
+    val density = LocalDensity.current
+    var firstScroll by remember { mutableStateOf(true) }
+
+    BoxWithConstraints(modifier) {
+        val viewportPx = with(density) { maxHeight.toPx() }
+        val itemPx = with(density) { ITEM_H.toPx() }
+
+        // Centre the active node: instantly the first time, animated when a new node opens.
+        LaunchedEffect(ui.currentItemIndex, items.size) {
+            val target = (items.lastIndex - ui.currentItemIndex).coerceAtLeast(0)
+            val offset = -((viewportPx - itemPx) / 2f).toInt()
+            if (firstScroll) { listState.scrollToItem(target, offset); firstScroll = false }
+            else listState.animateScrollToItem(target, offset)
+        }
+
+        LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(vertical = 24.dp)) {
+            itemsIndexed(shown, key = { _, entry -> entry.key }) { d, _ ->
+                MapRow(items, items.lastIndex - d, vm)
+            }
+        }
+    }
+}
+
+@Composable
+private fun MapRow(items: List<MapItem>, k: Int, vm: JourneyMapViewModel) {
+    val item = items[k]
+    val x = pathX(items, k)
+    val belowMid = if (k > 0) (pathX(items, k - 1) + x) / 2f else null
+    val aboveMid = if (k < items.lastIndex) (x + pathX(items, k + 1)) / 2f else null
+    val litBelow = k > 0 && cleared(items, k - 1)
+    val litAbove = cleared(items, k)
+
+    BoxWithConstraints(Modifier.fillMaxWidth().height(ITEM_H)) {
+        val w = maxWidth
+        PathSegments(x, belowMid, aboveMid, litBelow, litAbove)
+
+        when (item) {
+            is MapItem.ZoneHeader -> ZoneBanner(item, Modifier.align(Alignment.Center))
+            is MapItem.Stage -> {
+                val st = item.state
+                val size = if (st.node.isBoss) 84.dp else 68.dp
+                // stage name on the side opposite to the node, so it never covers the path
+                Text(
+                    st.node.title, color = if (st.unlocked) C.Text else C.Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = if (x < 0.5f) TextAlign.Start else TextAlign.End,
+                    modifier = Modifier.align(if (x < 0.5f) Alignment.CenterEnd else Alignment.CenterStart)
+                        .width(w * 0.34f).padding(horizontal = 6.dp),
+                )
+                Column(
+                    Modifier.width(80.dp).offset(x = w * x - 40.dp, y = ITEM_H / 2 - size / 2),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    StageNode(st, size) { vm.select(st) }
+                    StarRow(st.stars)
+                }
+            }
+        }
+    }
+}
+
+/** The two half-segments of the winding path that belong to this row; neighbours meet at the shared midpoint. */
+@Composable
+private fun PathSegments(x: Float, belowMid: Float?, aboveMid: Float?, litBelow: Boolean, litAbove: Boolean) {
+    Canvas(Modifier.fillMaxSize()) {
+        val w = size.width
+        val h = size.height
+        val cy = h / 2f
+        fun seg(path: Path, lit: Boolean) {
+            drawPath(path, TrackColor, style = Stroke(width = 12.dp.toPx(), cap = StrokeCap.Round))
+            if (lit) {
+                drawPath(path, C.Amber.copy(alpha = 0.18f), style = Stroke(width = 16.dp.toPx(), cap = StrokeCap.Round))
+                drawPath(path, C.Amber, style = Stroke(width = 5.dp.toPx(), cap = StrokeCap.Round))
+            }
+        }
+        if (belowMid != null) {
+            val p = Path().apply {
+                moveTo(belowMid * w, h)
+                cubicTo(belowMid * w, h * 0.78f, x * w, h * 0.72f, x * w, cy)
+            }
+            seg(p, litBelow)
+        }
+        if (aboveMid != null) {
+            val p = Path().apply {
+                moveTo(x * w, cy)
+                cubicTo(x * w, h * 0.28f, aboveMid * w, h * 0.22f, aboveMid * w, 0f)
+            }
+            seg(p, litAbove)
+        }
+    }
+}
+
+@Composable
+private fun ZoneBanner(h: MapItem.ZoneHeader, modifier: Modifier) {
+    val tint = ZoneColors[(listOf("A1", "A2", "B1", "B2").indexOf(h.level)).coerceAtLeast(0)]
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        modifier.clip(shape).background(C.Card).border(1.5.dp, tint, shape).padding(horizontal = 20.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text("ZONE ${zoneNumber(h.level)} · ${h.level}", color = tint, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
+        Text("${h.stages} stages + boss · ★ ${h.stars}/${h.maxStars}", color = C.Muted, fontSize = 11.sp)
+    }
+}
+
+private fun zoneNumber(level: String) = listOf("A1", "A2", "B1", "B2").indexOf(level) + 1
+
+// ───────────────────────────── node ─────────────────────────────
+
+@Composable
+private fun StageNode(st: JourneyNodeState, size: Dp, onClick: () -> Unit) {
+    val n = st.node
+    val done = st.stars > 0
+    val pulse by rememberInfiniteTransition(label = "pulse").animateFloat(
+        initialValue = 1f, targetValue = 1.22f,
+        animationSpec = infiniteRepeatable(tween(950, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "pulseScale",
+    )
+    val ring = if (n.isBoss) BossRed else C.Amber
+    val borderColor = when {
+        !st.unlocked -> C.Border
+        n.isBoss -> BossRed
+        done || st.isCurrent -> C.Amber
+        else -> C.Border
+    }
+    val fill = when {
+        !st.unlocked -> Brush.verticalGradient(listOf(C.CardDeep, C.CardDeep))
+        done -> Brush.verticalGradient(listOf(Color(0xFFF7B258), Color(0xFFC46F1C)))
+        else -> Brush.verticalGradient(listOf(C.Card, C.CardDeep))
+    }
+
+    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+        if (st.isCurrent && st.unlocked) {
+            // pulsing highlight ring on the active node
+            Box(Modifier.size(size).graphicsLayer { scaleX = pulse; scaleY = pulse; alpha = 1.3f - pulse + 0.1f }
+                .border(3.dp, ring, CircleShape))
+        } else if (done) {
+            Box(Modifier.size(size + 14.dp).background(Brush.radialGradient(listOf(C.Amber.copy(alpha = 0.32f), Color.Transparent)), CircleShape))
+        }
+        Box(
+            Modifier.size(size).clip(CircleShape).background(fill)
+                .border(if (n.isBoss) 4.dp else 2.5.dp, borderColor, CircleShape).clickable(onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                when {
+                    !st.unlocked -> {
+                        Icon(Icons.Filled.Lock, "Locked", tint = C.Muted, modifier = Modifier.size(24.dp))
+                        Text("${n.stageNumber}", color = C.Muted.copy(alpha = 0.7f), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                    n.isBoss -> {
+                        Icon(Icons.Filled.EmojiEvents, "Boss", tint = if (done) DarkText else BossRed, modifier = Modifier.size(30.dp))
+                        Text("BOSS", color = if (done) DarkText else BossRed, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
+                    }
+                    else -> {
+                        Icon(CategoryStyle.icon(n.category.orEmpty(), n.iconKey), n.category,
+                            tint = if (done) DarkText else CategoryStyle.color(n.category.orEmpty()), modifier = Modifier.size(20.dp))
+                        Text("${n.stageNumber}", color = if (done) DarkText else C.Text, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StarRow(stars: Int) {
+    Row(horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+        repeat(3) { i ->
+            Icon(Icons.Filled.Star, null, modifier = Modifier.size(14.dp),
+                tint = if (i < stars) C.Amber else Color.White.copy(alpha = 0.16f))
+        }
+    }
+}
+
+// ───────────────────────────── preview sheet ─────────────────────────────
+
+@Composable
+private fun LevelPreview(st: JourneyNodeState, onStart: () -> Unit) {
+    val n = st.node
+    val e = n.enemy
+    Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (n.isBoss) {
+                Box(Modifier.size(44.dp).clip(CircleShape).background(BossRed.copy(alpha = 0.18f)).border(1.5.dp, BossRed, CircleShape),
+                    contentAlignment = Alignment.Center) { Icon(Icons.Filled.EmojiEvents, null, tint = BossRed) }
+            } else CategoryBadge(n.category.orEmpty(), n.iconKey, 44.dp)
+            Column(Modifier.weight(1f)) {
+                Text(n.title, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = C.Text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(if (n.isBoss) "Zone Boss Gate" else "Stage ${n.stageNumber}", fontSize = 12.sp, color = C.Muted)
+            }
+            Text("CEFR ${n.level}", color = C.Amber, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold,
+                modifier = Modifier.clip(RoundedCornerShape(50)).border(1.dp, C.Amber, RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 3.dp))
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            InfoTile("Words", "${n.wordCount}", Modifier.weight(1f))
+            Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(C.CardDeep)
+                .border(1.dp, C.Border, RoundedCornerShape(12.dp)).padding(horizontal = 10.dp, vertical = 8.dp)) {
+                Text("BEST", fontSize = 10.sp, color = C.Muted, letterSpacing = 1.sp, fontWeight = FontWeight.SemiBold)
+                StarRow(st.stars)
+            }
+            InfoTile("Coins", "+${e.reward}", Modifier.weight(1f))
+        }
+
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(C.CardDeep)
+            .border(1.dp, if (n.isBoss) BossRed.copy(alpha = 0.7f) else C.Border, RoundedCornerShape(12.dp)).padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(if (n.isBoss) "BOSS" else "OPPONENT", fontSize = 10.sp, color = C.Muted, letterSpacing = 1.sp, fontWeight = FontWeight.SemiBold)
+            Text(e.name, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = if (n.isBoss) BossRed else C.Text)
+            Text("HP ${e.maxHp}  ·  Shield ${e.maxShield}  ·  Attack ${e.attack}", fontSize = 12.sp, color = C.Muted)
+        }
+
+        Text(
+            "Win: +${e.reward} coins (+2 per correct answer). First clear +${if (n.isBoss) JourneyRewards.FIRST_CLEAR_BOSS else JourneyRewards.FIRST_CLEAR}, " +
+                "+${JourneyRewards.PER_NEW_STAR} per new star, +${JourneyRewards.FIRST_THREE_STAR} for your first 3★.",
+            fontSize = 12.sp, color = C.Muted,
+        )
+        Text("★ win   ★★ 75%+ accuracy or half HP left   ★★★ 90%+ accuracy, fast or clean", fontSize = 11.sp, color = C.Muted)
+
+        Button(onStart, Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = if (n.isBoss) BossRed else C.Amber, contentColor = if (n.isBoss) Color.White else DarkText)) {
+            Icon(Icons.Filled.PlayArrow, null)
+            Spacer(Modifier.width(6.dp))
+            Text(if (st.stars > 0) "Replay Stage" else "Start Stage", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+        }
+    }
+}
+
+@Composable
+private fun InfoTile(label: String, value: String, modifier: Modifier) {
+    Column(modifier.clip(RoundedCornerShape(12.dp)).background(C.CardDeep).border(1.dp, C.Border, RoundedCornerShape(12.dp))
+        .padding(horizontal = 10.dp, vertical = 8.dp)) {
+        Text(label.uppercase(), fontSize = 10.sp, color = C.Muted, letterSpacing = 1.sp, fontWeight = FontWeight.SemiBold)
+        Text(value, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = C.Text)
+    }
+}
+
+// ───────────────────────────── header bits ─────────────────────────────
+
+@Composable
+private fun Pill(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, tint: Color) {
+    val shape = RoundedCornerShape(50)
+    Row(Modifier.clip(shape).background(C.Card).border(1.dp, C.Border, shape).padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Icon(icon, null, tint = tint, modifier = Modifier.size(16.dp))
+        Text(text, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = C.Text, maxLines = 1)
+    }
+}
+
+/** "Synced · 6,767 words · 2 h ago" / "Offline · using cache" / "Syncing…" */
+@Composable
+private fun SyncPill(s: SyncStatus, modifier: Modifier = Modifier) {
+    val (icon, tint, text) = when (s.state) {
+        SyncState.Syncing -> Triple(Icons.Filled.Sync, C.Amber, "Syncing words…")
+        SyncState.Synced -> Triple(Icons.Filled.CloudDone, C.Heal, "${"%,d".format(s.wordCount)} words · ${sourceLabel(s)}")
+        SyncState.Offline -> Triple(Icons.Filled.CloudOff, C.Amber, "Offline · using ${"%,d".format(s.wordCount)} cached words")
+        SyncState.Error -> Triple(Icons.Filled.Error, C.Danger, s.message ?: "Sync problem")
+        SyncState.Idle -> Triple(Icons.Filled.Sync, C.Muted, "Preparing words…")
+    }
+    val shape = RoundedCornerShape(50)
+    Row(modifier.clip(shape).background(tint.copy(alpha = 0.12f)).border(1.dp, tint.copy(alpha = 0.5f), shape)
+        .padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (s.state == SyncState.Syncing) CircularProgressIndicator(Modifier.size(14.dp), color = tint, strokeWidth = 2.dp)
+        else Icon(icon, null, tint = tint, modifier = Modifier.size(15.dp))
+        Text(text, fontSize = 11.sp, color = C.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+private fun sourceLabel(s: SyncStatus): String = when {
+    s.source == "bundled" -> "built-in list"
+    s.source == "file" -> "from file · ${ago(s.lastSyncAt)}"
+    else -> "synced ${ago(s.lastSyncAt)}"
+}
+
+private fun ago(at: Long?): String {
+    if (at == null) return "just now"
+    val min = (System.currentTimeMillis() - at) / 60_000
+    return when {
+        min < 1 -> "just now"
+        min < 60 -> "$min min ago"
+        min < 60 * 24 -> "${min / 60} h ago"
+        else -> "${min / (60 * 24)} d ago"
+    }
+}

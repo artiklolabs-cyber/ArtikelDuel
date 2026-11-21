@@ -13,6 +13,7 @@ data class DuelCard(
     val category: String,
     val level: String,
     val audioText: String = prompt,
+    val iconKey: String = "",          // optional category icon key from the sheet (empty = derive from category)
 )
 
 /** Swap this to swap the whole game's content (German nouns, English grammar, ...). */
@@ -113,6 +114,8 @@ data class DuelConfig(
     val playerMaxHp: Int = 100,
     val characterLevel: Int = 1,           // equipped hero level 1..5: scales hit damage and max HP (CharacterRules)
     val eventId: String? = null,           // set when launched from the host app's Event button
+    val journeyNodeId: String? = null,     // set when launched from a Journey Map node (result => stars)
+    val minDeckSize: Int = 0,              // top up tiny categories with same-category words of other levels
 )
 
 /** What an outside caller (Event button / deep link) can ask for. */
@@ -155,6 +158,10 @@ data class DuelResult(
     val coins: Int, val xp: Int, val answered: Int,
     val missed: List<DuelCard>, val correctIds: Set<Long>, val packId: String,
     val modifierId: String, val eventId: String?,
+    val journeyNodeId: String? = null,
+    val playerHp: Int = 0, val playerMaxHp: Int = 100,     // HP left at the end (2-star rule)
+    val correctCount: Int = 0,                             // correct answers (repeats included)
+    val quickHits: Int = 0,                                // correct answers given in the fast window (3-star rule)
 )
 
 data class DuelState(
@@ -170,7 +177,7 @@ data class DuelState(
     val cardTimeLeftMs: Long = 0, val cardTimeTotalMs: Long = 1,
     val duelTimeLeftMs: Long = 0,
     val hintRevealed: Boolean = false,
-    val answered: Int = 0, val correct: Int = 0,
+    val answered: Int = 0, val correct: Int = 0, val quickHits: Int = 0,
     val missed: List<DuelCard> = emptyList(),
     val correctIds: Set<Long> = emptySet(),
     val lastEvent: DuelEvent? = null,
