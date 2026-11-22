@@ -2,6 +2,7 @@ package com.artikelduel.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.artikelduel.battle.BattlePrefs
 import com.artikelduel.data.DuelRepository
 import com.artikelduel.data.PlayerStatsEntity
 import com.artikelduel.domain.*
@@ -20,11 +21,14 @@ data class LobbyUiState(
     val weaknessCount: Int = 0,
     val stats: PlayerStatsEntity? = null,
     val eventTitle: String? = null,
+    val soundOn: Boolean = true,            // lobby settings: battle sound + haptics
+    val autoRead: Boolean = false,          // lobby settings: speak every new card
 )
 
 class LobbyViewModel(
     private val repo: DuelRepository,
     private val request: DuelLaunchRequest? = null,
+    private val prefs: BattlePrefs,
 ) : ViewModel() {
 
     // Event/deep-link preselections are applied synchronously so the first frame is already correct.
@@ -34,6 +38,7 @@ class LobbyViewModel(
             enemy = Enemy.all.firstOrNull { it.name == request?.enemyName || it.id == request?.enemyName } ?: Enemy.ArtikelScout,
             modifier = DuelModifier.byId(request?.modifierId) ?: DuelModifier.Standard,
             eventTitle = request?.eventTitle,
+            soundOn = prefs.soundOn, autoRead = prefs.autoRead,
         )
     )
     val ui: StateFlow<LobbyUiState> = _ui.asStateFlow()
@@ -49,6 +54,8 @@ class LobbyViewModel(
     fun setLevel(l: String?) = _ui.update { it.copy(level = l) }
     fun setEnemy(e: Enemy) = _ui.update { it.copy(enemy = e) }
     fun setModifier(m: DuelModifier) = _ui.update { it.copy(modifier = m) }
+    fun setSound(on: Boolean) { prefs.soundOn = on; _ui.update { it.copy(soundOn = on) } }
+    fun setAutoRead(on: Boolean) { prefs.autoRead = on; _ui.update { it.copy(autoRead = on) } }
 
     /** Builds the config handed to the battle screen (Event button, journey level or mission can build the same). */
     fun config(modifierOverride: DuelModifier? = null): DuelConfig {

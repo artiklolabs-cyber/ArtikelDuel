@@ -68,6 +68,7 @@ class DuelModule(context: Context, pack: ContentPack? = null) {
     val repository = DuelRepository(db, pack ?: GermanNounPack(db.nounDao(), sync::ensureSeeded))
     val characters = CharacterRepository(db)
     val journey = JourneyRepository(db)
+    private val battlePrefs = BattlePrefs(appContext)         // sound + auto-read, shared by lobby settings and battle
     private val catalog = SpriteCatalog(SpriteResolver(appContext))
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -77,7 +78,7 @@ class DuelModule(context: Context, pack: ContentPack? = null) {
     }
 
     fun lobbyFactory(request: DuelLaunchRequest? = null) =
-        viewModelFactory { initializer { LobbyViewModel(repository, request) } }
+        viewModelFactory { initializer { LobbyViewModel(repository, request, battlePrefs) } }
 
     fun shopFactory() =
         viewModelFactory { initializer { CharacterShopViewModel(repository, characters, catalog) } }
@@ -91,7 +92,7 @@ class DuelModule(context: Context, pack: ContentPack? = null) {
                 BattleViewModel(
                     repository, config, characterId, catalog, characters, journey,
                     SpeechHelper(appContext, Locale.forLanguageTag(repository.pack.speechLocale)),
-                    BattlePrefs(appContext),
+                    battlePrefs,
                     onFinished,
                 )
             }

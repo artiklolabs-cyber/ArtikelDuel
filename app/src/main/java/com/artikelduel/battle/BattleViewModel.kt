@@ -59,7 +59,7 @@ class BattleViewModel(
             enemy = startConfig.enemy,
             enemyAsset = catalog.enemy(startConfig.enemy),
             hintsEnabled = startConfig.modifier.hintsEnabled,
-            autoRead = prefs.autoRead,
+            autoRead = prefs.autoRead, soundOn = prefs.soundOn,
         )
     )
     val ui: StateFlow<BattleUiState> = _ui.asStateFlow()
@@ -94,7 +94,11 @@ class BattleViewModel(
     /** Listen: German TTS via SpeechController; UI shows loading / speaking / unavailable from [BattleUiState.speech]. */
     fun listen() { _ui.value.card?.let { speech.speak(it.audioText) } }
 
-    fun toggleSound() = _ui.update { it.copy(soundOn = !it.soundOn) }
+    fun toggleSound() {
+        val on = !_ui.value.soundOn
+        prefs.soundOn = on
+        _ui.update { it.copy(soundOn = on) }
+    }
 
     /** Auto-read option (top bar): speaks the current card right away when switched on, remembered between sessions. */
     fun toggleAutoRead() {

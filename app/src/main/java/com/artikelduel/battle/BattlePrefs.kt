@@ -11,5 +11,13 @@ class BattlePrefs(context: Context) {
         get() = sp.getBoolean(KEY_AUTO_READ, false)
         set(value) { sp.edit().putBoolean(KEY_AUTO_READ, value).apply() }
 
-    private companion object { const val KEY_AUTO_READ = "auto_read" }
+    /** Sound effects + haptics in battle (the speaker button in the lobby settings and in battle). */
+    var soundOn: Boolean
+        get() = sp.getBoolean(KEY_SOUND, true)
+        set(value) { sp.edit().putBoolean(KEY_SOUND, value).apply() }
+
+    private companion object {
+        const val KEY_SOUND = "sound_on"
+        const val KEY_AUTO_READ = "auto_read"
+    }
 }

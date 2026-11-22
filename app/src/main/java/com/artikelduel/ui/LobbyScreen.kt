@@ -1,109 +1,242 @@
 package com.artikelduel.ui
 
-import androidx.compose.foundation.*
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Map
-import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material3.*
+import androidx.compose.material.icons.filled.TrackChanges
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import com.artikelduel.R
 import com.artikelduel.domain.DuelConfig
 import com.artikelduel.domain.DuelModifier
 import com.artikelduel.domain.Enemy
 import com.artikelduel.ui.DuelColors as C
 
+private val Gold = Color(0xFFF2B35E)
+private val Cream = Color(0xFFF3E4CC)
+private val Ink = Color(0xFF2A1405)
+private val Brown = Color(0xFF5A4030)
+private val Serif = FontFamily.Serif
+private val TextShadow = TextStyle(shadow = Shadow(Color.Black.copy(alpha = 0.8f), Offset(0f, 3f), 8f))
+
+/**
+ * Lobby in the dark-fantasy style: castle backdrop, ornate stats panel, Journey / Heroes banners,
+ * glowing selection chips and a chevron "Start Duel" button. The gear opens Settings (Sound, Auto read).
+ */
 @Composable
 fun LobbyScreen(
     ui: LobbyUiState, vm: LobbyViewModel, onStart: (DuelConfig) -> Unit, onExit: () -> Unit,
     onOpenShop: () -> Unit = {},
     onOpenJourney: () -> Unit = {},
 ) {
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp).padding(top = 4.dp, bottom = 12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Artikel Duel", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = C.Amber)
-                Text("Der Die Das", fontSize = 13.sp, color = C.Muted)
-            }
-            TextButton(onExit) { Text("Close", color = C.Muted) }
-        }
-        Spacer(Modifier.height(10.dp))
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            ui.eventTitle?.let { Tag("EVENT · $it", C.Amber) }
-            ui.stats?.let { st ->
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(C.Card)
-                    .border(1.dp, C.Border, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween) {
-                    MiniStat("Coins", "${st.coins}"); MiniStat("XP", "${st.xp}")
-                    MiniStat("Best", "${st.highScore}"); MiniStat("Combo", "x${st.bestCombo}")
+    var showSettings by remember { mutableStateOf(false) }
+
+    Box(Modifier.fillMaxSize()) {
+        LobbyBackground()
+        Column(Modifier.fillMaxSize().padding(horizontal = 16.dp).padding(bottom = 8.dp)) {
+            LobbyHeader(onSettings = { showSettings = true }, onExit = onExit)
+            Spacer(Modifier.height(6.dp))
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                ui.eventTitle?.let { EventTag("EVENT · $it") }
+                ui.stats?.let { st ->
+                    OrnatePanel(Modifier.fillMaxWidth()) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Stat(R.drawable.lb_coins, "${st.coins}", "Coins", Modifier.weight(1f)); StatDivider()
+                            Stat(R.drawable.lb_xp, "${st.xp}", "XP", Modifier.weight(1f)); StatDivider()
+                            Stat(R.drawable.lb_trophy, "${st.highScore}", "Best", Modifier.weight(1f)); StatDivider()
+                            Stat(R.drawable.lb_combo, "x${st.bestCombo}", "Combo", Modifier.weight(1f))
+                        }
+                    }
                 }
+                EntryBanner(R.drawable.lb_banner_journey, R.drawable.lb_map, "Journey Map",
+                    "A1 → B2 stages, 3 stars each, boss gates", onOpenJourney)
+                EntryBanner(R.drawable.lb_banner_heroes, R.drawable.lb_heroes, "Heroes",
+                    "Unlock & level up characters (Lv. 1-5)", onOpenShop)
+
+                SectionHeader(R.drawable.lb_cat, "CATEGORY")
+                ChipRow(listOf<String?>(null) + ui.categories, ui.category, { it ?: "All" }, vm::setCategory)
+                SectionHeader(R.drawable.lb_level, "LEVEL")
+                ChipRow(listOf<String?>(null) + ui.levels, ui.level, { it ?: "Mixed" }, vm::setLevel)
+                SectionHeader(R.drawable.lb_opp, "OPPONENT")
+                ChipRow(Enemy.all, ui.enemy, { if (it.isBoss) "👑 ${it.name}" else it.name }, vm::setEnemy)
+                Hint("HP ${ui.enemy.maxHp} • Shield ${ui.enemy.maxShield} • Attack ${ui.enemy.attack}")
+                SectionHeader(R.drawable.lb_mode, "MODE")
+                ChipRow(DuelModifier.all, ui.modifier, { it.title }, vm::setModifier)
+                Hint(ui.modifier.summary)
+                Spacer(Modifier.height(4.dp))
             }
-            EntryCard(Icons.Filled.Map, "Journey Map", "A1 → B2 stages, 3 stars each, boss gates", highlight = true, onClick = onOpenJourney)
-            EntryCard(Icons.Filled.Shield, "Heroes", "Unlock & level up characters (Lv. 1-5)", onClick = onOpenShop)
-            ChipRow("Category", listOf<String?>(null) + ui.categories, ui.category, { it ?: "All" }, vm::setCategory)
-            ChipRow("Level", listOf<String?>(null) + ui.levels, ui.level, { it ?: "Mixed" }, vm::setLevel)
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                ChipRow("Opponent", Enemy.all, ui.enemy, { if (it.isBoss) "👑 ${it.name}" else it.name }, vm::setEnemy)
-                Text("HP ${ui.enemy.maxHp} · Shield ${ui.enemy.maxShield} · Attack ${ui.enemy.attack}",
-                    fontSize = 12.sp, color = C.Muted)
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                ChipRow("Mode", DuelModifier.all, ui.modifier, { it.title }, vm::setModifier)
-                Text(ui.modifier.summary, fontSize = 12.sp, color = C.Muted)
+            Spacer(Modifier.height(10.dp))
+            StartButton { onStart(vm.config()) }
+            Spacer(Modifier.height(8.dp))
+            PracticeButton(ui.weaknessCount) { onStart(vm.config(DuelModifier.WeaknessRevenge)) }
+            Ornament(Modifier.padding(top = 6.dp))
+        }
+        if (showSettings) SettingsDialog(ui, vm) { showSettings = false }
+    }
+}
+
+// ───────────────────────────── backdrop + header ─────────────────────────────
+
+/** Castle artwork, darkened below the header so the controls stay readable. */
+@Composable
+private fun LobbyBackground() {
+    Box(Modifier.fillMaxSize()) {
+        Image(painterResource(R.drawable.lb_bg), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
+            0f to Color.Black.copy(alpha = 0.10f), 0.16f to Color.Black.copy(alpha = 0.38f),
+            0.30f to Color.Black.copy(alpha = 0.88f), 1f to Color(0xFF0B0807).copy(alpha = 0.96f))))
+    }
+}
+
+@Composable
+private fun LobbyHeader(onSettings: () -> Unit, onExit: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Image(painterResource(R.drawable.lb_quill), null, Modifier.size(58.dp), contentScale = ContentScale.Fit)
+        Column(Modifier.weight(1f).padding(start = 6.dp)) {
+            Text("Artikel Duel", fontSize = 34.sp, fontWeight = FontWeight.ExtraBold, fontFamily = Serif, color = Gold, style = TextShadow, maxLines = 1)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FadeLine(28.dp, reverse = false)
+                Text("Der Die Das", fontSize = 20.sp, fontFamily = Serif, color = Gold, style = TextShadow)
+                FadeLine(28.dp, reverse = true)
             }
         }
-        Spacer(Modifier.height(10.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button({ onStart(vm.config()) }, Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(16.dp)) {
-                Text("Start Duel", fontWeight = FontWeight.Bold, fontSize = 17.sp)
-            }
-            OutlinedButton({ onStart(vm.config(DuelModifier.WeaknessRevenge)) }, Modifier.fillMaxWidth().height(48.dp),
-                enabled = ui.weaknessCount > 0, shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(1.dp, if (ui.weaknessCount > 0) C.Amber else C.Border)) {
-                Text(if (ui.weaknessCount > 0) "Practice Weaknesses (${ui.weaknessCount})" else "Practice Weaknesses · none yet",
-                    color = if (ui.weaknessCount > 0) C.Amber else C.Muted)
-            }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Image(painterResource(R.drawable.lb_gear), "Settings",
+                Modifier.size(46.dp).clickable(role = Role.Button, onClick = onSettings), contentScale = ContentScale.Fit)
+            Text("Close", fontSize = 16.sp, fontFamily = Serif, color = Cream, style = TextShadow,
+                modifier = Modifier.clickable(role = Role.Button, onClick = onExit).padding(horizontal = 6.dp, vertical = 4.dp))
         }
     }
 }
 
-/** Tappable card leading to another screen (Journey Map, Character Shop). */
 @Composable
-private fun EntryCard(icon: ImageVector, title: String, subtitle: String, highlight: Boolean = false, onClick: () -> Unit) {
+private fun FadeLine(width: Dp, reverse: Boolean) {
+    val colors = listOf(Gold.copy(alpha = 0.9f), Color.Transparent)
+    Box(Modifier.width(width).height(1.dp).background(Brush.horizontalGradient(if (reverse) colors else colors.reversed())))
+}
+
+// ───────────────────────────── panels ─────────────────────────────
+
+/** Double gold rim around a dark glass panel. */
+@Composable
+private fun OrnatePanel(modifier: Modifier, content: @Composable () -> Unit) {
+    val outer = RoundedCornerShape(16.dp)
+    Box(modifier.clip(outer).background(Color.Black.copy(alpha = 0.58f))
+        .border(1.5.dp, Brush.verticalGradient(listOf(Color(0xFFFFC857), Color(0xFF8A5A22))), outer).padding(3.dp)) {
+        Box(Modifier.border(0.7.dp, Gold.copy(alpha = 0.45f), RoundedCornerShape(13.dp)).padding(horizontal = 6.dp, vertical = 10.dp)) { content() }
+    }
+}
+
+@Composable
+private fun Stat(icon: Int, value: String, label: String, modifier: Modifier) {
+    Row(modifier, horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+        Image(painterResource(icon), null, Modifier.size(32.dp), contentScale = ContentScale.Fit)
+        Spacer(Modifier.width(6.dp))
+        Column {
+            Text(value, fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = Serif, color = Cream, maxLines = 1)
+            Text(label, fontSize = 13.sp, fontFamily = Serif, color = Cream.copy(alpha = 0.85f), maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun StatDivider() {
+    Box(Modifier.width(1.dp).height(40.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Gold.copy(alpha = 0.6f), Color.Transparent))))
+}
+
+/** Tappable banner (artwork + gold frame) leading to Journey Map / Heroes. */
+@Composable
+private fun EntryBanner(bg: Int, icon: Int, title: String, subtitle: String, onClick: () -> Unit) {
     val shape = RoundedCornerShape(14.dp)
-    Row(
-        Modifier.fillMaxWidth().clip(shape).background(if (highlight) C.Amber.copy(alpha = 0.12f) else C.Card)
-            .border(if (highlight) 1.5.dp else 1.dp, C.Amber.copy(alpha = if (highlight) 0.9f else 0.6f), shape)
-            .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Icon(icon, null, tint = C.Amber)
-        Column(Modifier.weight(1f)) {
-            Text(title, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = C.Text)
-            Text(subtitle, fontSize = 12.sp, color = C.Muted)
+    Box(Modifier.fillMaxWidth().height(108.dp).clip(shape)
+        .border(2.dp, Brush.verticalGradient(listOf(Color(0xFFFFC857), Color(0xFFB8631A))), shape)
+        .clickable(role = Role.Button, onClick = onClick)) {
+        Image(painterResource(bg), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 0.55f), Color.Transparent))))
+        Row(Modifier.fillMaxSize().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Image(painterResource(icon), null, Modifier.width(92.dp).height(80.dp), contentScale = ContentScale.Fit)
+            Column(Modifier.weight(1f).padding(start = 8.dp)) {
+                Text(title, fontSize = 28.sp, fontWeight = FontWeight.Bold, fontFamily = Serif, color = Gold, style = TextShadow, maxLines = 1)
+                Text(subtitle, fontSize = 14.sp, fontFamily = Serif, color = Cream, style = TextShadow, maxLines = 2, lineHeight = 17.sp)
+            }
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Gold, modifier = Modifier.size(32.dp))
         }
-        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = C.Muted)
     }
 }
 
 @Composable
-private fun <T> ChipRow(title: String, items: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(title.uppercase(), fontSize = 11.sp, letterSpacing = 1.sp, color = C.Muted, fontWeight = FontWeight.SemiBold)
-        // Single scrollable line = compact vertical rhythm, no wrapping chip walls.
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items.forEach { item -> Chip(label(item), item == selected) { onSelect(item) } }
+private fun EventTag(text: String) {
+    Text(text, color = C.Amber, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+        modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(C.Amber.copy(alpha = 0.16f)).padding(horizontal = 10.dp, vertical = 4.dp))
+}
+
+// ───────────────────────────── selectors ─────────────────────────────
+
+/** Icon + gold title + a line that fades out with a small diamond on it. */
+@Composable
+private fun SectionHeader(icon: Int, title: String) {
+    Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Image(painterResource(icon), null, Modifier.size(26.dp), contentScale = ContentScale.Fit)
+        Text(title, fontSize = 18.sp, fontWeight = FontWeight.Bold, fontFamily = Serif, color = Gold, letterSpacing = 0.5.sp)
+        Canvas(Modifier.weight(1f).height(10.dp)) {
+            val y = size.height / 2f
+            drawLine(Brush.horizontalGradient(listOf(Gold.copy(alpha = 0.75f), Gold.copy(alpha = 0.04f))), Offset(0f, y), Offset(size.width, y), 1.2.dp.toPx())
+            val cx = size.width * 0.45f
+            val d = 4.dp.toPx()
+            drawPath(Path().apply { moveTo(cx, y - d); lineTo(cx + d, y); lineTo(cx, y + d); lineTo(cx - d, y); close() }, Gold)
         }
+    }
+}
+
+@Composable
+private fun <T> ChipRow(items: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) {
+    // single scrollable line = compact vertical rhythm, no wrapping chip walls
+    Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        items.forEach { item -> Chip(label(item), item == selected) { onSelect(item) } }
     }
 }
 
@@ -111,27 +244,115 @@ private fun <T> ChipRow(title: String, items: List<T>, selected: T, label: (T) -
 private fun Chip(text: String, selected: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(50)
     Box(
-        Modifier.height(36.dp).clip(shape)
-            .background(if (selected) C.Amber.copy(.18f) else C.Card)
-            .border(1.dp, if (selected) C.Amber else C.Border, shape)
+        Modifier.height(44.dp)
+            .then(if (selected) Modifier.shadow(10.dp, shape, ambientColor = C.Amber, spotColor = C.Amber) else Modifier)
+            .clip(shape)
+            .background(if (selected) Color(0xFF2B1A0A) else Color(0xFF211710).copy(alpha = 0.92f))
+            .border(if (selected) 2.dp else 1.dp, if (selected) C.Amber else Brown, shape)
             .selectable(selected, role = Role.RadioButton, onClick = onClick)
-            .padding(horizontal = 14.dp),
+            .padding(horizontal = 18.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, fontSize = 14.sp, color = if (selected) C.Amber else C.Text,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
+        Text(text, fontSize = 17.sp, fontFamily = Serif, color = if (selected) Gold else Cream,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
     }
 }
 
 @Composable
-private fun Tag(text: String, color: androidx.compose.ui.graphics.Color) {
-    Box(Modifier.clip(RoundedCornerShape(8.dp)).background(color.copy(.16f)).padding(horizontal = 10.dp, vertical = 4.dp)) {
-        Text(text, color = color, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+private fun Hint(text: String) = Text(text, fontSize = 15.sp, fontFamily = Serif, color = Cream.copy(alpha = 0.9f))
+
+// ───────────────────────────── actions ─────────────────────────────
+
+/** Hexagonal "arrow" ends for the primary button. */
+private class ChevronShape(private val tip: Dp) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        val t = with(density) { tip.toPx() }
+        return Outline.Generic(Path().apply {
+            moveTo(0f, size.height / 2f); lineTo(t, 0f); lineTo(size.width - t, 0f); lineTo(size.width, size.height / 2f)
+            lineTo(size.width - t, size.height); lineTo(t, size.height); close()
+        })
     }
 }
 
 @Composable
-private fun MiniStat(label: String, value: String) = Column(horizontalAlignment = Alignment.CenterHorizontally) {
-    Text(value, fontWeight = FontWeight.Bold, color = C.Text, fontSize = 16.sp)
-    Text(label, fontSize = 11.sp, color = C.Muted)
+private fun StartButton(onClick: () -> Unit) {
+    val shape = ChevronShape(26.dp)
+    Box(
+        Modifier.fillMaxWidth().height(68.dp).shadow(16.dp, shape, ambientColor = C.Amber, spotColor = C.Amber).clip(shape)
+            .background(Brush.verticalGradient(listOf(Color(0xFFFFC857), Color(0xFFF59E3D), Color(0xFFD9741B))))
+            .border(2.dp, Color(0xFFFFE2A8), shape)
+            .clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Image(painterResource(R.drawable.lb_combo), null, Modifier.size(38.dp), contentScale = ContentScale.Fit, colorFilter = ColorFilter.tint(Ink))
+            Text("Start Duel", fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, fontFamily = Serif, color = Ink)
+        }
+    }
+}
+
+@Composable
+private fun PracticeButton(weaknessCount: Int, onClick: () -> Unit) {
+    val enabled = weaknessCount > 0
+    val shape = RoundedCornerShape(12.dp)
+    val tint = if (enabled) Gold else Cream.copy(alpha = 0.45f)
+    Box(
+        Modifier.fillMaxWidth().height(52.dp).clip(shape).background(Color.Black.copy(alpha = 0.62f))
+            .border(1.5.dp, if (enabled) Gold else Brown, shape)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Icon(Icons.Filled.TrackChanges, null, tint = tint, modifier = Modifier.size(26.dp))
+            Text(if (enabled) "Practice Weaknesses ($weaknessCount)" else "Practice Weaknesses · none yet",
+                fontSize = 20.sp, fontFamily = Serif, color = tint, maxLines = 1)
+        }
+    }
+}
+
+/** Thin gold rule with a diamond in the middle. */
+@Composable
+private fun Ornament(modifier: Modifier = Modifier) {
+    Canvas(modifier.fillMaxWidth().height(14.dp)) {
+        val y = size.height / 2f
+        val cx = size.width / 2f
+        val d = 6.dp.toPx()
+        drawLine(Brush.horizontalGradient(listOf(Color.Transparent, Gold.copy(alpha = 0.8f))), Offset(0f, y), Offset(cx - d * 1.6f, y), 1.2.dp.toPx())
+        drawLine(Brush.horizontalGradient(listOf(Gold.copy(alpha = 0.8f), Color.Transparent)), Offset(cx + d * 1.6f, y), Offset(size.width, y), 1.2.dp.toPx())
+        drawPath(Path().apply { moveTo(cx, y - d); lineTo(cx + d, y); lineTo(cx, y + d); lineTo(cx - d, y); close() }, Gold)
+    }
+}
+
+// ───────────────────────────── settings ─────────────────────────────
+
+/** Gear menu: for now Sound and Auto read (both remembered between sessions). */
+@Composable
+private fun SettingsDialog(ui: LobbyUiState, vm: LobbyViewModel, onDismiss: () -> Unit) {
+    Dialog(onDismissRequest = onDismiss) {
+        val shape = RoundedCornerShape(18.dp)
+        Column(
+            Modifier.clip(shape).background(Color(0xFF16100C)).border(1.5.dp, Gold.copy(alpha = 0.8f), shape).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Image(painterResource(R.drawable.lb_gear), null, Modifier.size(34.dp), contentScale = ContentScale.Fit)
+                Text("Settings", fontSize = 24.sp, fontWeight = FontWeight.Bold, fontFamily = Serif, color = Gold)
+            }
+            SettingRow("Sound", "Effects and haptics in battle", ui.soundOn, vm::setSound)
+            SettingRow("Auto read", "Speak every new card automatically", ui.autoRead, vm::setAutoRead)
+            TextButton(onDismiss, Modifier.align(Alignment.End)) { Text("Done", color = Gold, fontFamily = Serif, fontSize = 17.sp) }
+        }
+    }
+}
+
+@Composable
+private fun SettingRow(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, fontFamily = Serif, color = Cream)
+            Text(subtitle, fontSize = 13.sp, fontFamily = Serif, color = Cream.copy(alpha = 0.7f))
+        }
+        Switch(checked, onChange, colors = SwitchDefaults.colors(
+            checkedThumbColor = Ink, checkedTrackColor = C.Amber, uncheckedThumbColor = Cream, uncheckedTrackColor = Color(0xFF3A2A20)))
+    }
 }
