@@ -41,13 +41,26 @@ data class Enemy(
         val KasusWarden = Enemy("Kasus Warden", 90, 30, 12, 20)
         val TempoDuelist = Enemy("Tempo Duelist", 80, 40, 15, 25)
         val SyntaxStalker = Enemy("Syntax Stalker", 100, 25, 13, 22)
+        val DeklinationShade = Enemy("Deklination Shade", 95, 35, 14, 24)
+        val KasusBrute = Enemy("Kasus Brute", 120, 20, 16, 28)
+        val KonjunktionSentinel = Enemy("Konjunktion Sentinel", 110, 45, 15, 28)
+        val PluralSwarmMage = Enemy("Plural Swarm-Mage", 90, 30, 17, 26)
+        val PraepositionRaider = Enemy("Präposition Raider", 100, 25, 18, 30)
         val GrammatikMeister = Enemy("Der Grammatik-Meister", 160, 60, 18, 60, isBoss = true)
         val AusnahmenHexe = Enemy("Die Ausnahmen-Hexe", 180, 70, 19, 65, isBoss = true)
         val ChaosKonstrukt = Enemy("Das Chaos-Konstrukt", 200, 80, 20, 70, isBoss = true)
-        val all = listOf(
+        val ImperativTitan = Enemy("Der Imperativ-Titan", 220, 90, 22, 75, isBoss = true)
+        val SatzbauKoenigin = Enemy("Die Satzbau-Königin", 240, 100, 23, 80, isBoss = true)
+        val NeutralOrakel = Enemy("Das Neutral-Orakel", 260, 110, 24, 85, isBoss = true)
+
+        /** The 10 regular enemies, weakest first. */
+        val regulars = listOf(
             ArtikelScout, GenderTrickster, KasusWarden, TempoDuelist, SyntaxStalker,
-            GrammatikMeister, AusnahmenHexe, ChaosKonstrukt,
+            DeklinationShade, KasusBrute, KonjunktionSentinel, PluralSwarmMage, PraepositionRaider,
         )
+        /** The 6 bosses, weakest first. */
+        val bosses = listOf(GrammatikMeister, AusnahmenHexe, ChaosKonstrukt, ImperativTitan, SatzbauKoenigin, NeutralOrakel)
+        val all = regulars + bosses
         fun byId(id: String?) = all.firstOrNull { it.id == id }
     }
 }
@@ -112,10 +125,13 @@ data class DuelConfig(
     val level: String? = null,
     val seed: Long? = null,                // fixed seed => same deck order (daily challenge)
     val playerMaxHp: Int = 100,
-    val characterLevel: Int = 1,           // equipped hero level 1..5: scales hit damage and max HP (CharacterRules)
+    val characterId: String = CharacterRules.STARTER_ID,   // equipped hero: tier power (CharacterRules)
+    val characterLevel: Int = 1,           // equipped hero level 1..5: stacks on the tier power
     val eventId: String? = null,           // set when launched from the host app's Event button
     val journeyNodeId: String? = null,     // set when launched from a Journey Map node (result => stars)
     val minDeckSize: Int = 0,              // top up tiny categories with same-category words of other levels
+    val part: Int = 0,                     // 0-based part of the category's words at this level (Journey multi-stage)
+    val parts: Int = 1,                    // how many progressive parts the category is split into
 )
 
 /** What an outside caller (Event button / deep link) can ask for. */

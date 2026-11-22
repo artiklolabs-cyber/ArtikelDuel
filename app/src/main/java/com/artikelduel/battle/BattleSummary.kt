@@ -9,11 +9,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -65,25 +68,35 @@ fun BattleSummary(ui: BattleUiState, vm: BattleViewModel, onExit: () -> Unit, mo
                 .clip(shape).background(C.Card).border(1.5.dp, accent.copy(alpha = 0.7f), shape).padding(16.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            // ── left pane: status, score, stats ──
-            Column(Modifier.weight(0.46f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically)) {
-                if (journeyRun) StarsBanner(stars, shown)
-                else Box(Modifier.graphicsLayer { scaleX = pop; scaleY = pop }.size(58.dp).clip(CircleShape)
-                    .background(accent.copy(alpha = 0.18f)).border(2.dp, accent, CircleShape), contentAlignment = Alignment.Center) {
-                    Icon(icon, null, tint = accent, modifier = Modifier.size(32.dp))
+            // ── left pane: status, score, stats; Practice Weaknesses pinned to the bottom ──
+            Column(Modifier.weight(0.46f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically)) {
+                    if (journeyRun) StarsBanner(stars, shown)
+                    else Box(Modifier.graphicsLayer { scaleX = pop; scaleY = pop }.size(52.dp).clip(CircleShape)
+                        .background(accent.copy(alpha = 0.18f)).border(2.dp, accent, CircleShape), contentAlignment = Alignment.Center) {
+                        Icon(icon, null, tint = accent, modifier = Modifier.size(30.dp))
+                    }
+                    Text(title, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = accent)
+                    Text("vs ${ui.enemy.name}", fontSize = 12.sp, color = C.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("FINAL SCORE", fontSize = 10.sp, letterSpacing = 1.5.sp, color = C.Muted, fontWeight = FontWeight.SemiBold)
+                    Text("$score", fontSize = 32.sp, fontWeight = FontWeight.ExtraBold, color = C.Text)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        StatTile("Accuracy", "${r.accuracy}%", Icons.Filled.GpsFixed, C.Heal, Modifier.weight(1f))
+                        StatTile("Max combo", "x${r.maxCombo}", Icons.Filled.LocalFireDepartment, C.Amber, Modifier.weight(1f))
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        StatTile("XP", "+${r.xp}", Icons.Filled.Star, C.Der, Modifier.weight(1f))
+                        StatTile("Coins", "+${r.coins}", Icons.Filled.MonetizationOn, C.Das, Modifier.weight(1f))
+                    }
                 }
-                Text(title, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, color = accent)
-                Text("vs ${ui.enemy.name}", fontSize = 12.sp, color = C.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("FINAL SCORE", fontSize = 10.sp, letterSpacing = 1.5.sp, color = C.Muted, fontWeight = FontWeight.SemiBold)
-                Text("$score", fontSize = 36.sp, fontWeight = FontWeight.ExtraBold, color = C.Text)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    StatTile("Accuracy", "${r.accuracy}%", Icons.Filled.GpsFixed, C.Heal, Modifier.weight(1f))
-                    StatTile("Max combo", "x${r.maxCombo}", Icons.Filled.LocalFireDepartment, C.Amber, Modifier.weight(1f))
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    StatTile("XP", "+${r.xp}", Icons.Filled.Star, C.Der, Modifier.weight(1f))
-                    StatTile("Coins", "+${r.coins}", Icons.Filled.MonetizationOn, C.Das, Modifier.weight(1f))
+                if (r.missed.isNotEmpty() || ui.weaknessCount > 0) {
+                    OutlinedButton(vm::practiceWeaknesses, Modifier.fillMaxWidth().height(40.dp), shape = RoundedCornerShape(12.dp)) {
+                        Icon(Icons.Filled.FitnessCenter, null, tint = C.Amber, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Practice Weaknesses", color = C.Amber, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp)
+                    }
                 }
             }
 
@@ -118,9 +131,14 @@ fun BattleSummary(ui: BattleUiState, vm: BattleViewModel, onExit: () -> Unit, mo
                     Button(vm::playAgain, Modifier.weight(1f).height(46.dp), shape = RoundedCornerShape(14.dp)) {
                         Text("Play Again", fontWeight = FontWeight.Bold)
                     }
-                    if (r.missed.isNotEmpty() || ui.weaknessCount > 0) {
-                        OutlinedButton(vm::practiceWeaknesses, Modifier.weight(1f).height(46.dp), shape = RoundedCornerShape(14.dp)) {
-                            Text("Practice Weaknesses", color = C.Amber, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp)
+                    if (journeyRun) {
+                        // Next opens once the stage is cleared (>= 1 star); the repository returns null after the last stage
+                        Button(vm::playNext, Modifier.weight(1f).height(46.dp), enabled = stars >= 1,
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = C.Heal, contentColor = Color(0xFF0F1A10))) {
+                            Text("Next", fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.width(4.dp))
+                            Icon(Icons.AutoMirrored.Filled.ArrowForward, null, modifier = Modifier.size(18.dp))
                         }
                     }
                 }

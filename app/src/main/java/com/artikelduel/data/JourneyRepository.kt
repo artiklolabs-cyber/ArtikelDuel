@@ -33,14 +33,14 @@ class JourneyRepository(private val db: DuelDatabase) {
     private val progressDao get() = db.journeyDao()
 
     val nodes: Flow<List<JourneyNodeState>> =
-        combine(db.nounDao().observeCategoryCounts(), progressDao.observe()) { counts, progress ->
-            states(JourneyGenerator.build(counts.map { it.toStat() }), progress.associate { it.nodeId to it.stars })
+        combine(db.nounDao().observeCategoryCounts(), db.categoryMetaDao().observeAll(), progressDao.observe()) { counts, meta, progress ->
+            states(JourneyGenerator.build(statsOf(counts, meta)), progress.associate { it.nodeId to it.stars })
         }
 
     /** Finishes a stage: stores the best stars, pays the bonus, all in one transaction with the coin balance. */
     suspend fun complete(r: DuelResult): JourneyReward? {
         val nodeId = r.journeyNodeId ?: return null
-        val all = JourneyGenerator.build(db.nounDao().categoryCounts().map { it.toStat() })
+        val all = JourneyGenerator.build(statsOf(db.nounDao().categoryCounts(), db.categoryMetaDao().all()))
         val node = all.firstOrNull { it.id == nodeId } ?: return null
         val earned = StarRating.starsFor(r)
 
@@ -64,7 +64,28 @@ class JourneyRepository(private val db: DuelDatabase) {
         }
     }
 
-    private fun CategoryCountRow.toStat() = CategoryStat(level, category, cnt, firstRow, iconKey)
+    /** Launch config of the stage after [nodeId] (for the result screen's Next button); null after the last stage. */
+    suspend fun nextStageConfig(nodeId: String): DuelConfig? {
+        val all = JourneyGenerator.build(statsOf(db.nounDao().categoryCounts(), db.categoryMetaDao().all()))
+        val i = all.indexOfFirst { it.id == nodeId }
+        return all.getOrNull(i + 1)?.takeIf { i >= 0 }?.duelConfig()
+    }
+
+    /**
+     * Joins word counts with the category file: Free/Premium, image URLs and the author's category order
+     * (categories missing from the file fall back to Free, no images, sheet order after the listed ones).
+     */
+    private fun statsOf(counts: List<CategoryCountRow>, meta: List<CategoryMetaEntity>): List<CategoryStat> {
+        val byKey = meta.associateBy { it.key }
+        return counts.map { r ->
+            val m = byKey[categoryKey(r.category)]
+            CategoryStat(
+                level = r.level, category = r.category, wordCount = r.cnt,
+                firstRow = m?.sortIdx ?: (10_000 + r.firstRow), iconKey = r.iconKey,
+                premium = m?.isPremium == true, iconUrl = m?.iconUrl.orEmpty(), backgroundUrl = m?.backgroundUrl.orEmpty(),
+            )
+        }
+    }
 
     companion object {
         fun states(nodes: List<JourneyNode>, stars: Map<String, Int>): List<JourneyNodeState> {

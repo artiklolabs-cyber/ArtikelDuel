@@ -189,12 +189,16 @@ private fun MapRow(items: List<MapItem>, k: Int, vm: JourneyMapViewModel) {
                 val st = item.state
                 val size = if (st.node.isBoss) 84.dp else 68.dp
                 // stage name on the side opposite to the node, so it never covers the path
-                Text(
-                    st.node.title, color = if (st.unlocked) C.Text else C.Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = if (x < 0.5f) TextAlign.Start else TextAlign.End,
-                    modifier = Modifier.align(if (x < 0.5f) Alignment.CenterEnd else Alignment.CenterStart)
-                        .width(w * 0.34f).padding(horizontal = 6.dp),
-                )
+                Column(
+                    Modifier.align(if (x < 0.5f) Alignment.CenterEnd else Alignment.CenterStart).width(w * 0.34f).padding(horizontal = 6.dp),
+                    horizontalAlignment = if (x < 0.5f) Alignment.Start else Alignment.End,
+                ) {
+                    Text(
+                        st.node.title, color = if (st.unlocked) C.Text else C.Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = if (x < 0.5f) TextAlign.Start else TextAlign.End,
+                    )
+                    if (st.node.premium) PremiumTag()          // marker only: where a paywall gate can be added later
+                }
                 Column(
                     Modifier.width(80.dp).offset(x = w * x - 40.dp, y = ITEM_H / 2 - size / 2),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -300,8 +304,12 @@ private fun StageNode(st: JourneyNodeState, size: Dp, onClick: () -> Unit) {
                         Text("BOSS", color = if (done) DarkText else BossRed, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
                     }
                     else -> {
-                        Icon(CategoryStyle.icon(n.category.orEmpty(), n.iconKey), n.category,
-                            tint = if (done) DarkText else CategoryStyle.color(n.category.orEmpty()), modifier = Modifier.size(20.dp))
+                        if (n.iconUrl.isNotBlank()) {
+                            CategoryBadge(n.category.orEmpty(), n.iconKey, 24.dp, iconUrl = n.iconUrl)
+                        } else {
+                            Icon(CategoryStyle.icon(n.category.orEmpty(), n.iconKey), n.category,
+                                tint = if (done) DarkText else CategoryStyle.color(n.category.orEmpty()), modifier = Modifier.size(20.dp))
+                        }
                         Text("${n.stageNumber}", color = if (done) DarkText else C.Text, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
                     }
                 }
@@ -331,10 +339,20 @@ private fun LevelPreview(st: JourneyNodeState, onStart: () -> Unit) {
             if (n.isBoss) {
                 Box(Modifier.size(44.dp).clip(CircleShape).background(BossRed.copy(alpha = 0.18f)).border(1.5.dp, BossRed, CircleShape),
                     contentAlignment = Alignment.Center) { Icon(Icons.Filled.EmojiEvents, null, tint = BossRed) }
-            } else CategoryBadge(n.category.orEmpty(), n.iconKey, 44.dp)
+            } else CategoryBadge(n.category.orEmpty(), n.iconKey, 44.dp, iconUrl = n.iconUrl, ring = 2.dp)
             Column(Modifier.weight(1f)) {
                 Text(n.title, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = C.Text, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(if (n.isBoss) "Zone Boss Gate" else "Stage ${n.stageNumber}", fontSize = 12.sp, color = C.Muted)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        when {
+                            n.isBoss -> "Zone Boss Gate"
+                            n.parts > 1 -> "Stage ${n.stageNumber} · Part ${n.part}/${n.parts}"
+                            else -> "Stage ${n.stageNumber}"
+                        },
+                        fontSize = 12.sp, color = C.Muted,
+                    )
+                    if (n.premium) PremiumTag()
+                }
             }
             Text("CEFR ${n.level}", color = C.Amber, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold,
                 modifier = Modifier.clip(RoundedCornerShape(50)).border(1.dp, C.Amber, RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 3.dp))
@@ -372,6 +390,14 @@ private fun LevelPreview(st: JourneyNodeState, onStart: () -> Unit) {
             Text(if (st.stars > 0) "Replay Stage" else "Start Stage", fontWeight = FontWeight.Bold, fontSize = 16.sp)
         }
     }
+}
+
+/** Small gold PREMIUM marker (cosmetic for now). */
+@Composable
+private fun PremiumTag() {
+    Text("PREMIUM", color = Color(0xFFFFD84D), fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.8.sp,
+        modifier = Modifier.padding(top = 2.dp).clip(RoundedCornerShape(50)).border(1.dp, Color(0xFFFFD84D).copy(alpha = 0.7f), RoundedCornerShape(50))
+            .padding(horizontal = 6.dp, vertical = 1.dp))
 }
 
 @Composable

@@ -3,6 +3,8 @@ package com.artikelduel.data
 import android.content.Context
 import android.net.Uri
 import androidx.room.withTransaction
+import coil.imageLoader
+import coil.request.ImageRequest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,6 +40,7 @@ class SheetSyncRepository(
     private val context: Context,
     private val db: DuelDatabase,
     private val sheetUrl: String = DEFAULT_SHEET_URL,
+    private val categoryUrl: String = DEFAULT_CATEGORY_URL,
 ) {
     private val seedLock = Mutex()
     private val syncLock = Mutex()
@@ -64,7 +67,11 @@ class SheetSyncRepository(
         syncLock.withLock {
             val meta = db.syncMetaDao().get()
             val fresh = meta != null && meta.source == SOURCE_SHEET && System.currentTimeMillis() - meta.lastSyncAt < THROTTLE_MS
-            if (fresh) { restoreStatus(meta); return }
+            if (fresh) {
+                restoreStatus(meta)
+                if (db.categoryMetaDao().all().isEmpty()) syncCategoryMeta()      // category file never loaded yet
+                return
+            }
             if (meta != null) restoreStatus(meta)
             syncFromSheet()
         }
@@ -73,16 +80,30 @@ class SheetSyncRepository(
     /** Manual refresh (map header). Returns true when the sheet was downloaded and stored. */
     suspend fun refresh(): Boolean = syncLock.withLock { syncFromSheet() }
 
-    /** Import a CSV the user picked from device storage (works fully offline). */
+    /**
+     * Import a CSV the user picked from device storage (works fully offline). The header decides what it is:
+     * the noun list (German / Article / Category ...) or the category file (Category / Background Image / Access).
+     */
     suspend fun importFrom(uri: Uri): Boolean = syncLock.withLock {
         _status.update { it.copy(state = SyncState.Syncing, message = null) }
         try {
-            val parsed = withContext(Dispatchers.IO) {
+            val text = withContext(Dispatchers.IO) {
                 val input = context.contentResolver.openInputStream(uri) ?: throw IOException("Cannot open the selected file.")
-                input.bufferedReader(Charsets.UTF_8).use { SheetParser.parse(it) }
+                input.bufferedReader(Charsets.UTF_8).use { it.readText() }
             }
-            if (parsed.nouns.isEmpty()) throw SheetSchemaException("No valid rows found in that file.")
-            replaceAll(parsed, SOURCE_FILE)
+            var firstRow: List<String> = emptyList()
+            CsvParser.parse(java.io.StringReader(text.take(4_000))) { if (firstRow.isEmpty()) firstRow = it }
+            if (CategoryMetaParser.looksLikeMeta(firstRow)) {
+                val meta = CategoryMetaParser.parse(java.io.StringReader(text))
+                if (meta.rows.isEmpty()) throw SheetSchemaException("No categories found in that file.")
+                db.withTransaction { db.categoryMetaDao().deleteAll(); db.categoryMetaDao().insertAll(meta.rows) }
+                prefetchImages(meta.rows)
+                _status.update { it.copy(state = SyncState.Synced, message = "${meta.rows.size} categories imported") }
+            } else {
+                val parsed = SheetParser.parse(java.io.StringReader(text))
+                if (parsed.nouns.isEmpty()) throw SheetSchemaException("No valid rows found in that file.")
+                replaceAll(parsed, SOURCE_FILE)
+            }
             true
         } catch (e: CancellationException) { throw e
         } catch (e: Exception) { fail(e); false }
@@ -99,9 +120,48 @@ class SheetSyncRepository(
                 throw SheetSchemaException("The sheet returned only ${parsed.nouns.size} valid words; kept the cached ones.")
             }
             replaceAll(parsed, SOURCE_SHEET)
+            syncCategoryMeta()                       // best effort: never fails the word sync
             true
         } catch (e: CancellationException) { throw e
         } catch (e: Exception) { fail(e); false }
+    }
+
+    /**
+     * Category look + access file (Drive CSV): stores direct image URLs in Room and warms Coil's disk cache so the
+     * card backgrounds / icons also show offline. Problems only leave a message; the previous cache stays.
+     */
+    private suspend fun syncCategoryMeta() {
+        try {
+            val parsed = withContext(Dispatchers.IO) { openMeta { CategoryMetaParser.parse(it) } }
+            if (parsed.rows.isEmpty()) return
+            db.withTransaction { db.categoryMetaDao().deleteAll(); db.categoryMetaDao().insertAll(parsed.rows) }
+            prefetchImages(parsed.rows)
+        } catch (e: CancellationException) { throw e
+        } catch (e: Exception) {
+            _status.update { it.copy(message = "Category images: ${e.message ?: e.javaClass.simpleName}") }
+        }
+    }
+
+    private fun <T> openMeta(block: (java.io.Reader) -> T): T {
+        val raw = categoryUrl
+        val url = if (raw.contains("drive.google.com")) DriveUrl.toDownloadUrl(raw) else SheetUrl.toCsvExport(raw)
+        val conn = URL(url).openConnection() as HttpURLConnection
+        conn.connectTimeout = 15_000; conn.readTimeout = 30_000; conn.instanceFollowRedirects = true
+        try {
+            if (conn.responseCode !in 200..299) throw IOException("category file HTTP ${conn.responseCode}")
+            if (conn.contentType.orEmpty().contains("text/html", ignoreCase = true)) {
+                throw IOException("category file is not public (Anyone with the link can view)")
+            }
+            return conn.inputStream.bufferedReader(Charsets.UTF_8).use(block)
+        } finally { conn.disconnect() }
+    }
+
+    /** Background + icon of every category go into Coil's disk cache (fire and forget). */
+    private fun prefetchImages(rows: List<CategoryMetaEntity>) {
+        val loader = context.imageLoader
+        rows.flatMap { listOf(it.backgroundUrl, it.iconUrl) }.filter { it.startsWith("http") }.distinct().forEach { u ->
+            loader.enqueue(ImageRequest.Builder(context).data(u).build())
+        }
     }
 
     private fun download(): ParsedSheet {
@@ -156,6 +216,8 @@ class SheetSyncRepository(
     companion object {
         const val DEFAULT_SHEET_URL =
             "https://docs.google.com/spreadsheets/d/1x17IQta9le6YfGngWTwq0VMlUEHclLL5WSzgpP0U9C8/edit?usp=drivesdk"
+        /** Drive CSV: Category | Background Image | Icon Image | Access. (A Google Sheets link works too.) */
+        const val DEFAULT_CATEGORY_URL = "https://drive.google.com/file/d/1K8pPZQNSh6526AvLVCPmc1qk92BoOW5K/view?usp=drivesdk"
         const val ASSET_FALLBACK = "german_nouns_fallback.csv"
         const val SOURCE_SHEET = "sheet"
         const val SOURCE_FILE = "file"

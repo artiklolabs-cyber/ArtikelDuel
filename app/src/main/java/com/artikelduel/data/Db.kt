@@ -16,6 +16,19 @@ data class NounEntity(
     val plural: String, val iconKey: String, val rowIdx: Int,
 )
 
+/**
+ * Category look & access, from the "Category | Background Image | Icon Image | Access" file.
+ * [key] = normalised category name (case/space-insensitive match with the nouns); image URLs are already
+ * converted to direct links (see DriveUrl); [access] is "free" or "premium".
+ */
+@Entity(tableName = "category_meta")
+data class CategoryMetaEntity(
+    @PrimaryKey val key: String, val name: String,
+    val backgroundUrl: String, val iconUrl: String, val access: String, val sortIdx: Int,
+) {
+    val isPremium: Boolean get() = access.equals("premium", ignoreCase = true)
+}
+
 /** Best result per Journey node. Unlock state is derived from these (>= 1 star opens the next node). */
 @Entity(tableName = "journey_progress")
 data class JourneyProgressEntity(
@@ -58,7 +71,7 @@ data class EquippedCharacterEntity(@PrimaryKey val slot: Int = 0, val characterI
 @Dao interface NounDao {
     @Query("SELECT COUNT(*) FROM nouns") suspend fun count(): Int
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertAll(items: List<NounEntity>)
-    @Query("SELECT * FROM nouns WHERE (:category IS NULL OR category = :category) AND (:level IS NULL OR level = :level)")
+    @Query("SELECT * FROM nouns WHERE (:category IS NULL OR category = :category) AND (:level IS NULL OR level = :level) ORDER BY rowIdx")
     suspend fun filter(category: String?, level: String?): List<NounEntity>
     @Query("SELECT * FROM nouns WHERE id IN (:ids)") suspend fun byIds(ids: Collection<Long>): List<NounEntity>
     @Query("SELECT DISTINCT category FROM nouns ORDER BY category") suspend fun categories(): List<String>
@@ -67,6 +80,13 @@ data class EquippedCharacterEntity(@PrimaryKey val slot: Int = 0, val characterI
     fun observeCategoryCounts(): Flow<List<CategoryCountRow>>
     @Query("SELECT level, category, COUNT(*) AS cnt, MIN(rowIdx) AS firstRow, MIN(iconKey) AS iconKey FROM nouns GROUP BY level, category")
     suspend fun categoryCounts(): List<CategoryCountRow>
+}
+
+@Dao interface CategoryMetaDao {
+    @Query("SELECT * FROM category_meta ORDER BY sortIdx") fun observeAll(): Flow<List<CategoryMetaEntity>>
+    @Query("SELECT * FROM category_meta ORDER BY sortIdx") suspend fun all(): List<CategoryMetaEntity>
+    @Query("DELETE FROM category_meta") suspend fun deleteAll()
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertAll(rows: List<CategoryMetaEntity>)
 }
 
 @Dao interface JourneyDao {
@@ -110,9 +130,9 @@ data class EquippedCharacterEntity(@PrimaryKey val slot: Int = 0, val characterI
     entities = [
         NounEntity::class, WeaknessEntity::class, PlayerStatsEntity::class,
         CharacterProgressEntity::class, EquippedCharacterEntity::class,
-        JourneyProgressEntity::class, SyncMetaEntity::class,
+        JourneyProgressEntity::class, SyncMetaEntity::class, CategoryMetaEntity::class,
     ],
-    version = 3, exportSchema = false,
+    version = 4, exportSchema = false,
 )
 abstract class DuelDatabase : RoomDatabase() {
     abstract fun nounDao(): NounDao
@@ -121,6 +141,7 @@ abstract class DuelDatabase : RoomDatabase() {
     abstract fun characterDao(): CharacterDao
     abstract fun journeyDao(): JourneyDao
     abstract fun syncMetaDao(): SyncMetaDao
+    abstract fun categoryMetaDao(): CategoryMetaDao
 }
 
 /** v1 -> v2: adds hero progression. Existing coins / weaknesses / nouns are untouched. */
@@ -143,5 +164,16 @@ val MIGRATION_2_3 = object : Migration(2, 3) {
         db.execSQL("DELETE FROM `weaknesses`")
         db.execSQL("CREATE TABLE IF NOT EXISTS `journey_progress` (`nodeId` TEXT NOT NULL, `stars` INTEGER NOT NULL, `bestAccuracy` INTEGER NOT NULL, `completedAt` INTEGER NOT NULL, PRIMARY KEY(`nodeId`))")
         db.execSQL("CREATE TABLE IF NOT EXISTS `sync_meta` (`id` INTEGER NOT NULL, `lastSyncAt` INTEGER NOT NULL, `source` TEXT NOT NULL, `rowCount` INTEGER NOT NULL, PRIMARY KEY(`id`))")
+    }
+}
+
+/**
+ * v3 -> v4: category look/access table. Journey node ids gained a "_p<N>" part suffix for the multi-part
+ * stages of A2 / B1 / B2 (A1 keeps its ids), so existing stars on those zones move to part 1.
+ */
+val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS `category_meta` (`key` TEXT NOT NULL, `name` TEXT NOT NULL, `backgroundUrl` TEXT NOT NULL, `iconUrl` TEXT NOT NULL, `access` TEXT NOT NULL, `sortIdx` INTEGER NOT NULL, PRIMARY KEY(`key`))")
+        db.execSQL("UPDATE `journey_progress` SET `nodeId` = `nodeId` || '_p1' WHERE `nodeId` NOT LIKE 'A1\\_%' ESCAPE '\\' AND `nodeId` NOT LIKE '%\\_boss' ESCAPE '\\'")
     }
 }

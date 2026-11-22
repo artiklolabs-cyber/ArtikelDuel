@@ -92,6 +92,15 @@ class SpriteCatalog(private val resolver: SpriteResolver) {
         hero("ember_weaver", "Ember Weaver", 0xFFFF7043),
         hero("iron_vanguard", "Iron Vanguard", 0xFFC9BFB6),
         hero("sunforge_alchemist", "Sunforge Alchemist", 0xFFF7CC4A),
+        hero("rune_monk", "Rune Monk", 0xFFFFB347),
+        hero("cinder_archer", "Cinder Archer", 0xFFFF8A3D),
+        hero("dusk_halberdier", "Dusk Halberdier", 0xFFE6A15C),
+        hero("storm_lancer", "Storm Lancer", 0xFFFFC857),
+        hero("chronos_scholar", "Chronos Scholar", 0xFFFFD27A),
+        // premium prestige heroes (still coin-unlockable for now; see CharacterRules.ROSTER)
+        hero("sovereign_solblade", "Sovereign Solblade", 0xFFFFD84D),
+        hero("astral_lexicon_archon", "Astral Lexicon-Archon", 0xFFFFE08A),
+        hero("mythic_valkyrie_vanguard", "Mythic Valkyrie-Vanguard", 0xFFFFC233),
     )
 
     fun character(id: String?): CharacterAsset =
@@ -101,6 +110,9 @@ class SpriteCatalog(private val resolver: SpriteResolver) {
         "artikel_scout" to 0xFFE0524C, "gender_trickster" to 0xFFF77AA3, "kasus_warden" to 0xFFB08D57,
         "tempo_duelist" to 0xFFFF6B63, "syntax_stalker" to 0xFFB57CFF,
         "der_grammatik_meister" to 0xFFFF5A36, "die_ausnahmen_hexe" to 0xFF8E5CFF, "das_chaos_konstrukt" to 0xFFFF8A3D,
+        "deklination_shade" to 0xFFA06BFF, "kasus_brute" to 0xFFB08D57, "konjunktion_sentinel" to 0xFFE0524C,
+        "plural_swarm_mage" to 0xFFB57CFF, "praeposition_raider" to 0xFF9B6BFF,
+        "der_imperativ_titan" to 0xFFFF4B3A, "die_satzbau_koenigin" to 0xFFE8365D, "das_neutral_orakel" to 0xFFFFB400,
     )
     private val enemyCache = HashMap<String, EnemyAsset>()
 

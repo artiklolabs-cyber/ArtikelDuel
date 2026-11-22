@@ -49,7 +49,7 @@ class CharacterRepository(private val db: DuelDatabase) {
 
     suspend fun levelUp(id: String): ShopResult = db.withTransaction {
         val level = build(dao.progress(), dao.equipped()).levelOf(id) ?: return@withTransaction ShopResult.NotUnlocked
-        val cost = CharacterRules.levelUpCost(level) ?: return@withTransaction ShopResult.AlreadyMaxed
+        val cost = CharacterRules.levelUpCost(id, level) ?: return@withTransaction ShopResult.AlreadyMaxed
         val s = stats.get() ?: PlayerStatsEntity()
         if (s.coins < cost) return@withTransaction ShopResult.NotEnoughCoins(cost - s.coins)
         stats.upsert(s.copy(coins = s.coins - cost))

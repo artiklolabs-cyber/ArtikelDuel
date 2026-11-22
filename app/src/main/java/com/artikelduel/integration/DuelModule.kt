@@ -32,6 +32,7 @@ import com.artikelduel.data.GermanNounPack
 import com.artikelduel.data.JourneyRepository
 import com.artikelduel.data.MIGRATION_1_2
 import com.artikelduel.data.MIGRATION_2_3
+import com.artikelduel.data.MIGRATION_3_4
 import com.artikelduel.data.SheetSyncRepository
 import com.artikelduel.domain.*
 import com.artikelduel.feedback.SpeechHelper
@@ -60,7 +61,7 @@ import java.util.Locale
 class DuelModule(context: Context, pack: ContentPack? = null) {
     private val appContext = context.applicationContext
     private val db = Room.databaseBuilder(appContext, DuelDatabase::class.java, "artikel_duel.db")
-        .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+        .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
         .build()
     val sync = SheetSyncRepository(appContext, db)
     val repository = DuelRepository(db, pack ?: GermanNounPack(db.nounDao(), sync::ensureSeeded))
@@ -102,11 +103,11 @@ object DuelEventRoute {
     const val SHOP = "$BASE/shop"
     const val JOURNEY = "$BASE/journey"
     const val BATTLE_PATTERN = "$BASE/battle?enemy={enemy}&modifier={modifier}&category={category}&level={level}&event={event}&character={character}" +
-        "&journey={journey}&ehp={ehp}&esh={esh}&eatk={eatk}&erew={erew}&mindeck={mindeck}"
+        "&journey={journey}&ehp={ehp}&esh={esh}&eatk={eatk}&erew={erew}&mindeck={mindeck}&part={part}&parts={parts}"
     private val lobbyArgs = listOf("modifier", "category", "level", "auto", "event", "title")
     private val battleArgs = listOf(
         "enemy", "modifier", "category", "level", "event", "character",
-        "journey", "ehp", "esh", "eatk", "erew", "mindeck",     // Journey stage: node id + scaled enemy stats + deck top-up
+        "journey", "ehp", "esh", "eatk", "erew", "mindeck", "part", "parts",     // Journey stage: node id + scaled enemy stats + deck top-up
     )
     internal fun lobbyArgNames() = lobbyArgs
     internal fun battleArgNames() = battleArgs
@@ -124,7 +125,7 @@ object DuelEventRoute {
         "$BASE/battle?enemy=${enc(config.enemy.id)}&modifier=${enc(config.modifier.id)}&category=${enc(config.category)}" +
             "&level=${enc(config.level)}&event=${enc(config.eventId)}&character=${enc(characterId)}" +
             "&journey=${enc(config.journeyNodeId)}&ehp=${config.enemy.maxHp}&esh=${config.enemy.maxShield}" +
-            "&eatk=${config.enemy.attack}&erew=${config.enemy.reward}&mindeck=${config.minDeckSize}"
+            "&eatk=${config.enemy.attack}&erew=${config.enemy.reward}&mindeck=${config.minDeckSize}&part=${config.part}&parts=${config.parts}"
 }
 
 /**
@@ -210,6 +211,7 @@ fun NavGraphBuilder.duelEventGraph(
             seed = if (modifier.id == DuelModifier.DailyChallenge.id) LocalDate.now().toEpochDay() else null,
             eventId = arg("event"),
             journeyNodeId = arg("journey"), minDeckSize = arg("mindeck")?.toIntOrNull() ?: 0,
+            part = arg("part")?.toIntOrNull() ?: 0, parts = arg("parts")?.toIntOrNull() ?: 1,
         )
         val vm: BattleViewModel = viewModel(factory = module.battleFactory(config, arg("character"), onResult))
         DuelTheme { BattleRoute(vm, onExit = { nav.popBackStack() }) }

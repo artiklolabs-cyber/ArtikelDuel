@@ -3,6 +3,7 @@ package com.artikelduel.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -16,6 +17,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import coil.compose.SubcomposeAsyncImage
+import coil.request.CachePolicy
+import coil.request.ImageRequest
 
 /**
  * Category -> icon + accent colour. The sheet may carry an icon key column (matched first),
@@ -71,13 +77,30 @@ object CategoryStyle {
     fun color(category: String): Color = palette[(category.hashCode() and Int.MAX_VALUE) % palette.size]
 }
 
-/** Round icon badge used on map nodes, the preview sheet and the battle word card. */
+/**
+ * Round icon badge used on map nodes, the preview sheet and the battle word card.
+ * With an [iconUrl] (the category file's "Icon Image") the picture fills the circle via Coil (disk-cached, offline-safe);
+ * while loading / on failure / without a URL the vector icon is shown instead.
+ */
 @Composable
-fun CategoryBadge(category: String, iconKey: String = "", size: Dp = 24.dp, tint: Color = CategoryStyle.color(category)) {
+fun CategoryBadge(
+    category: String, iconKey: String = "", size: Dp = 24.dp, tint: Color = CategoryStyle.color(category),
+    iconUrl: String = "", ring: Dp = 1.dp,
+) {
     Box(
-        Modifier.size(size).clip(CircleShape).background(tint.copy(alpha = 0.18f)).border(1.dp, tint.copy(alpha = 0.7f), CircleShape),
+        Modifier.size(size).clip(CircleShape).background(tint.copy(alpha = 0.18f)).border(ring, tint.copy(alpha = 0.85f), CircleShape),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(CategoryStyle.icon(category, iconKey), contentDescription = category, tint = tint, modifier = Modifier.size(size * 0.58f))
+        val fallback: @Composable () -> Unit = {
+            Icon(CategoryStyle.icon(category, iconKey), contentDescription = category, tint = tint, modifier = Modifier.size(size * 0.58f))
+        }
+        if (iconUrl.isBlank()) fallback() else {
+            SubcomposeAsyncImage(
+                model = ImageRequest.Builder(LocalContext.current).data(iconUrl).crossfade(300)
+                    .diskCachePolicy(CachePolicy.ENABLED).memoryCachePolicy(CachePolicy.ENABLED).build(),
+                contentDescription = category, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
+                loading = { fallback() }, error = { fallback() },
+            )
+        }
     }
 }

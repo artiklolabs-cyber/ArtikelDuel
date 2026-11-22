@@ -157,3 +157,81 @@ object SheetParser {
         return h and Long.MAX_VALUE
     }
 }
+
+/** Google Drive link helpers: share links -> direct image / download endpoints. */
+object DriveUrl {
+    private val FILE_ID = Regex("/file/d/([a-zA-Z0-9_-]+)")
+    private val QUERY_ID = Regex("[?&]id=([a-zA-Z0-9_-]+)")
+
+    fun fileId(url: String): String? = FILE_ID.find(url)?.groupValues?.get(1) ?: QUERY_ID.find(url)?.groupValues?.get(1)
+
+    /**
+     * ".../file/d/<ID>/view?usp=..." -> "https://drive.google.com/uc?export=view&id=<ID>" (what Coil can load).
+     * Non-Drive links (any other https image) are returned as they are; blank stays blank.
+     */
+    fun toImageUrl(raw: String): String {
+        val t = raw.trim()
+        if (t.isEmpty()) return ""
+        val isDrive = t.contains("drive.google.com") || t.contains("docs.google.com")
+        val id = if (isDrive) fileId(t) else null
+        return if (id != null) "https://drive.google.com/uc?export=view&id=$id" else t
+    }
+
+    /** Raw file download (used for the category CSV that lives in Drive). */
+    fun toDownloadUrl(url: String): String {
+        if (!url.contains("drive.google.com")) return url
+        return fileId(url)?.let { "https://drive.google.com/uc?export=download&id=$it" } ?: url
+    }
+}
+
+/** Case/space-insensitive key so "Food & Drinks" in the nouns matches "food & drinks " in the category file. */
+fun categoryKey(name: String): String = name.trim().lowercase().replace(Regex("\\s+"), " ")
+
+data class ParsedMeta(val rows: List<CategoryMetaEntity>, val skipped: Int)
+
+/**
+ * Parser for the category file: "Category | Background Image | Icon Image | Access" (header names are matched
+ * loosely). Image cells may hold Drive /file/d/<ID>/view links; they are converted to direct URLs here.
+ * Missing image columns are fine; Access defaults to Free.
+ */
+object CategoryMetaParser {
+    private fun norm(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
+    private val CATEGORY = listOf("category", "kategorie", "name")
+    private val BACKGROUND = listOf("backgroundimage", "background", "bgimage", "bg", "cardbackground")
+    private val ICON = listOf("iconimage", "icon", "categoryicon", "iconkey", "badge")
+    private val ACCESS = listOf("access", "plan", "tier", "type")
+
+    /** True when this header row looks like the category file (not the noun list). */
+    fun looksLikeMeta(header: List<String>): Boolean {
+        val h = header.map(::norm)
+        return h.any { it in BACKGROUND || it in ACCESS } && h.none { it == "german" || it == "germannoun" }
+    }
+
+    fun parse(reader: Reader): ParsedMeta {
+        var cat = -1; var bg = -1; var icon = -1; var acc = -1
+        var header = true
+        val byKey = LinkedHashMap<String, CategoryMetaEntity>()
+        var skipped = 0
+        CsvParser.parse(reader) { r ->
+            if (header) {
+                header = false
+                val h = r.map(::norm)
+                fun find(names: List<String>) = names.firstNotNullOfOrNull { n -> h.indexOf(n).takeIf { it >= 0 } } ?: -1
+                cat = find(CATEGORY); bg = find(BACKGROUND); icon = find(ICON); acc = find(ACCESS)
+                if (cat < 0) throw SheetSchemaException("The category file needs a \"Category\" column.")
+                return@parse
+            }
+            fun cell(i: Int) = if (i in r.indices) r[i].trim() else ""
+            val name = cell(cat)
+            if (name.isEmpty()) { skipped++; return@parse }
+            val access = when (cell(acc).lowercase()) { "premium", "paid", "pro", "vip" -> "premium" else -> "free" }
+            byKey[categoryKey(name)] = CategoryMetaEntity(
+                key = categoryKey(name), name = name,
+                backgroundUrl = DriveUrl.toImageUrl(cell(bg)), iconUrl = DriveUrl.toImageUrl(cell(icon)),
+                access = access, sortIdx = byKey.size,
+            )
+        }
+        if (header) throw SheetSchemaException("The category file is empty.")
+        return ParsedMeta(byKey.values.toList(), skipped)
+    }
+}

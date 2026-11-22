@@ -83,13 +83,14 @@ private fun BattleArena(ui: BattleUiState, vm: BattleViewModel, onLeaveRequest: 
         val h = maxHeight
 
         // ── arena geometry (all derived from screen size; the sprite canvas comes from SpriteMetrics) ──
-        val groundFrac = 0.93f
-        val charH = h * 0.50f                                    // idle body height of a normal fighter
+        fun px(d: Dp) = with(density) { d.toPx() }
+        val arena = ArenaMapping(px(w), px(h))                   // bg_battle_arena crop -> screen
+        val charH = h * 0.52f                                    // idle body height of a normal fighter
         val cH = charH / SpriteMetrics.CHAR_FRAC                 // sprite canvas height
         val cW = cH * SpriteMetrics.ASPECT
-        val groundY = h * groundFrac
-        val playerFootX = w * 0.17f
-        val enemyFootX = w * 0.83f
+        val groundY = with(density) { arena.y(ArenaMetrics.RING_L.y).toDp() }        // fighters stand on the painted rune rings
+        val playerFootX = with(density) { arena.x(ArenaMetrics.RING_L.x).toDp() }
+        val enemyFootX = with(density) { arena.x(ArenaMetrics.RING_R.x).toDp() }
         val eScale = ui.enemyAsset.scale                         // bosses are drawn larger
         val ecH = cH * eScale
         val ecW = cW * eScale
@@ -98,7 +99,6 @@ private fun BattleArena(ui: BattleUiState, vm: BattleViewModel, onLeaveRequest: 
         val eLeft = enemyFootX - ecW * (1f - SpriteMetrics.FOOT_FRAC)
         val eTop = groundY - ecH * SpriteMetrics.GROUND_FRAC
 
-        fun px(d: Dp) = with(density) { d.toPx() }
         val playerHand = Offset(px(playerFootX + charH * 0.30f), px(groundY - charH * 0.55f))
         val playerChest = Offset(px(playerFootX), px(groundY - charH * 0.55f))
         val enemyHand = Offset(px(enemyFootX - charH * eScale * 0.30f), px(groundY - charH * eScale * 0.55f))
@@ -107,7 +107,7 @@ private fun BattleArena(ui: BattleUiState, vm: BattleViewModel, onLeaveRequest: 
         val enemyHead = Offset(px(enemyFootX), px(groundY - charH * eScale * 0.85f))
 
         // 1 ─ world background
-        Box(Modifier.fillMaxSize().then(shakeMod)) { ArenaBackground(groundFrac) }
+        Box(Modifier.fillMaxSize().then(shakeMod)) { ArenaBackground(arena, ui.player.accent, ui.enemyAsset.accent) }
 
         // 2 ─ UI zones: left HUD | center | right HUD
         val centerW = (w * 0.36f).coerceIn(300.dp, 420.dp)

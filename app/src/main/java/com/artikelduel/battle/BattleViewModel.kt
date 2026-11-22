@@ -100,6 +100,12 @@ class BattleViewModel(
     fun onFloatExpired(id: Long) = _ui.update { s -> s.copy(floats = s.floats.filterNot { it.id == id }) }
 
     fun playAgain() = startDuel(config)
+    /** Journey result screen: jump straight into the next stage (same screen, new enemy + words). */
+    fun playNext() {
+        val id = config.journeyNodeId ?: return
+        viewModelScope.launch { journey.nextStageConfig(id)?.let { startDuel(it) } }
+    }
+
     // a weakness drill is practice, not a stage attempt: it must never award Journey stars
     fun practiceWeaknesses() = startDuel(config.copy(modifier = DuelModifier.WeaknessRevenge, journeyNodeId = null))
     fun abandon() = stopEngine()
@@ -128,14 +134,14 @@ class BattleViewModel(
             val heroId = characterId?.takeIf { progress.isUnlocked(it) } ?: progress.equippedId
             val hero = catalog.character(heroId)
             val level = progress.levelOf(hero.id) ?: 1
-            _ui.update { it.copy(player = hero, playerLevel = level) }
+            _ui.update { it.copy(player = hero, playerLevel = level, categoryMeta = repo.categoryMeta()) }
 
             val deck = repo.buildDeck(cfg)
             if (deck.isEmpty()) {
                 _ui.update { it.copy(loading = false, error = "No cards match these filters.") }
                 return@launch
             }
-            val e = DuelEngine(cfg.copy(characterLevel = level), deck).also { engine = it }
+            val e = DuelEngine(cfg.copy(characterId = hero.id, characterLevel = level), deck).also { engine = it }
             engineJob = e.state.onEach { st -> onEngineState(st) }.launchIn(viewModelScope)
             tickJob = viewModelScope.launch {
                 while (isActive) { delay(TICK_MS); if (!paused) e.tick(TICK_MS) }

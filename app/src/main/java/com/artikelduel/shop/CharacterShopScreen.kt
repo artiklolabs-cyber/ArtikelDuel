@@ -115,6 +115,7 @@ private fun HeroCard(c: PlayerCharacter, coins: Int, onUnlock: () -> Unit, onLev
         Portrait(c)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(c.name, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = C.Text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (c.premium) Pill("PREMIUM", Color(0xFFFFD84D))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 LevelBadge(c)
                 if (c.equipped) Pill("EQUIPPED", C.Amber)
@@ -184,6 +185,7 @@ private fun StatLines(c: PlayerCharacter) {
     val s = c.stats
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text("Damage +${s.attackBonusPercent}%  ·  HP ${s.maxHp}", fontSize = 12.sp, color = if (c.unlocked) C.Text else C.Muted)
+        Text("Combo +${s.comboBonusPercent}%  ·  Tier ${c.tier}", fontSize = 11.sp, color = C.Muted)
         c.nextStats?.let { n ->
             Text("Next: +${n.attackBonusPercent}%  ·  HP ${n.maxHp}", fontSize = 11.sp, color = C.Heal)
         }

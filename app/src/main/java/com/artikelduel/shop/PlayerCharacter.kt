@@ -18,14 +18,16 @@ data class PlayerCharacter(
 ) {
     val id: String get() = asset.id
     val name: String get() = asset.displayName
+    val premium: Boolean get() = CharacterRules.isPremium(id)
+    val tier: Int get() = CharacterRules.tierOf(id)
     val isMax: Boolean get() = unlocked && level >= CharacterRules.MAX_LEVEL
 
     /** Stats at the current level (a locked hero previews its Lv 1 stats). */
-    val stats: CharacterStats get() = CharacterRules.statsFor(if (unlocked) level else 1)
+    val stats: CharacterStats get() = CharacterRules.statsFor(id, if (unlocked) level else 1)
 
     /** Coins for the next level; null when locked or maxed. */
-    val nextLevelCost: Int? get() = if (unlocked) CharacterRules.levelUpCost(level) else null
-    val nextStats: CharacterStats? get() = if (unlocked && !isMax) CharacterRules.statsFor(level + 1) else null
+    val nextLevelCost: Int? get() = if (unlocked) CharacterRules.levelUpCost(id, level) else null
+    val nextStats: CharacterStats? get() = if (unlocked && !isMax) CharacterRules.statsFor(id, level + 1) else null
 
     companion object {
         fun from(asset: CharacterAsset, progress: CharacterProgress): PlayerCharacter {

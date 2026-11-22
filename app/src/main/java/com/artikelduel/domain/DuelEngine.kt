@@ -10,7 +10,7 @@ import kotlin.random.Random
 /**
  * Pure-Kotlin duel rules. No Android deps; the host drives it with tick() / answer() / advance().
  *
- *  - Hero level (1..5, see CharacterRules): +8% hit damage and +5 max HP per level above 1.
+ *  - Hero power (see CharacterRules): roster tier base x level 1..5 upgrade (damage, max HP, combo bonus).
  *  - Correct: damage = 10 x comboMultiplier. "Quick" (first 40% of the timer) = x1.5 and double
  *    effect on shields. Quick strike at combo x2+ is a CRIT. Every 5th combo heals 8 HP.
  *  - Wrong / timeout: combo resets, the enemy executes its current [EnemyIntent]
@@ -23,7 +23,7 @@ class DuelEngine(private val config: DuelConfig, cards: List<DuelCard>) {
     private val rng = config.seed?.let { Random(it) } ?: Random.Default
     private val queue = ArrayDeque<DuelCard>()
     private var seq = 0L
-    private val attackMultiplier = CharacterRules.attackMultiplier(config.characterLevel)
+    private val hero = CharacterRules.combatStats(config.characterId, config.characterLevel, config.playerMaxHp)
 
     init {
         require(source.isNotEmpty()) { "DuelEngine needs at least one card" }
@@ -76,7 +76,8 @@ class DuelEngine(private val config: DuelConfig, cards: List<DuelCard>) {
         val combo = s.combo + 1
         val mult = comboMultiplier(combo)
         val baseDmg = (BASE_DAMAGE * mult * (if (quick) 1.5 else 1.0)).roundToInt()   // level-neutral: keeps scores comparable
-        val dmg = (baseDmg * attackMultiplier).roundToInt()                           // hero level boosts the real hit
+        // hero power = tier x level; the hero's combo bonus only applies once the combo multiplier is above x1
+        val dmg = (baseDmg * hero.attackMultiplier * (if (mult > 1) 1f + hero.comboBonus else 1f)).roundToInt()
         val factor = if (quick) 2 else 1
         val eff = dmg * factor
         val absorbed = minOf(s.enemyShield, eff)
@@ -147,7 +148,7 @@ class DuelEngine(private val config: DuelConfig, cards: List<DuelCard>) {
         )
     }
 
-    private fun heroMaxHp() = CharacterRules.maxHp(config.playerMaxHp, config.characterLevel)
+    private fun heroMaxHp() = hero.maxHp
 
     private fun blankState() = DuelState(
         phase = Phase.Question, card = null, enemy = config.enemy,

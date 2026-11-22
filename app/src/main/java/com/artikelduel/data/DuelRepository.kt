@@ -15,6 +15,9 @@ class DuelRepository(private val db: DuelDatabase, val pack: ContentPack) {
     suspend fun levels() = pack.levels()
 
     /** Builds the deck. Weakness modifier => only missed cards (falls back to normal if none). */
+    /** Category look/access by [categoryKey]; empty when the category file was never synced. */
+    suspend fun categoryMeta(): Map<String, CategoryMetaEntity> = db.categoryMetaDao().all().associateBy { it.key }
+
     suspend fun buildDeck(config: DuelConfig): List<DuelCard> {
         if (config.modifier.weaknessOnly) {
             val ids = weak.all(pack.id).map { it.cardId }
@@ -22,6 +25,10 @@ class DuelRepository(private val db: DuelDatabase, val pack: ContentPack) {
             if (cards.isNotEmpty()) return cards
         }
         var cards = pack.cards(config.category, config.level)
+        if (config.parts > 1 && config.category != null) {                  // Journey: this stage's slice of the category
+            val range = JourneyGenerator.partRange(cards.size, config.parts, config.part)
+            cards = cards.slice(range)
+        }
         // Tiny categories: top up with the same category's words from the nearest other levels.
         if (config.minDeckSize > cards.size && config.category != null) {
             val have = cards.map { it.id }.toSet()
