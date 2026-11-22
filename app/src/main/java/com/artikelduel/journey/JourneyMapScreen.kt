@@ -9,9 +9,11 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -32,13 +34,17 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.artikelduel.R
 import com.artikelduel.data.JourneyNodeState
 import com.artikelduel.data.SyncState
 import com.artikelduel.data.SyncStatus
@@ -49,7 +55,13 @@ import com.artikelduel.ui.CategoryStyle
 import com.artikelduel.ui.DuelColors as C
 import kotlin.math.sin
 
-private val ITEM_H = 124.dp
+private val ITEM_H = 100.dp
+private val NODE = 56.dp
+private val NODE_CURRENT = 66.dp
+private val NODE_BOSS = 84.dp
+private val Cream = Color(0xFFF3E4CC)
+private val Gold = Color(0xFFF2B35E)
+private val NodeInk = Color(0xFF2A1405)
 private val BossRed = Color(0xFFD64550)
 private val DarkText = Color(0xFF1A0F00)
 private val TrackColor = Color(0xFF2B221C)
@@ -57,7 +69,7 @@ private val ZoneColors = listOf(Color(0xFF5BD6A0), Color(0xFF6EA8FE), Color(0xFF
 
 /** Horizontal position (0..1 of the width) of the path point at list index [k]: a gentle S-curve; banners sit centred. */
 private fun pathX(items: List<MapItem>, k: Int): Float =
-    if (items[k] is MapItem.ZoneHeader) 0.5f else 0.5f + 0.27f * sin(k * 0.95f)
+    if (items[k] is MapItem.ZoneHeader) 0.5f else 0.5f + 0.25f * sin(k * 0.95f)
 
 private fun cleared(items: List<MapItem>, k: Int): Boolean = when (val entry = items[k]) {
     is MapItem.Stage -> entry.state.stars >= 1
@@ -75,17 +87,18 @@ fun JourneyMapScreen(ui: JourneyUiState, vm: JourneyMapViewModel, onStart: (Duel
     var menu by remember { mutableStateOf(false) }
 
     Box(Modifier.fillMaxSize()) {
+        JourneyBackground()
         Column(Modifier.fillMaxSize()) {
             // ── header ──
             Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = C.Text) }
                 Column(Modifier.weight(1f)) {
-                    Text("Journey", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = C.Amber)
-                    Text("A1 → A2 → B1 → B2", fontSize = 12.sp, color = C.Muted)
+                    Text("Journey", fontSize = 30.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif, color = Gold)
+                    Text("A1 · A2 · B1 · B2", fontSize = 14.sp, fontFamily = FontFamily.Serif, color = Gold.copy(alpha = 0.85f))
                 }
-                Pill(Icons.Filled.Star, "${ui.totalStars}/${ui.maxStars}", C.Amber)
+                ImagePill(R.drawable.jm_star_on, "${ui.totalStars}/${ui.maxStars}")
                 Spacer(Modifier.width(6.dp))
-                Pill(Icons.Filled.MonetizationOn, "${ui.coins}", C.Das)
+                ImagePill(R.drawable.jm_coin, "${ui.coins}")
                 IconButton({ vm.refresh() }, enabled = ui.sync.state != SyncState.Syncing) {
                     Icon(Icons.Filled.Refresh, "Refresh words", tint = C.Text)
                 }
@@ -187,20 +200,13 @@ private fun MapRow(items: List<MapItem>, k: Int, vm: JourneyMapViewModel) {
             is MapItem.ZoneHeader -> ZoneBanner(item, Modifier.align(Alignment.Center))
             is MapItem.Stage -> {
                 val st = item.state
-                val size = if (st.node.isBoss) 84.dp else 68.dp
-                // stage name on the side opposite to the node, so it never covers the path
+                val size = when { st.node.isBoss -> NODE_BOSS; st.isCurrent && st.unlocked -> NODE_CURRENT; else -> NODE }
+                val onRight = x >= 0.5f                              // node right of centre => name on the left (and vice versa)
+                val free = (if (onRight) w * x else w * (1f - x)) - size / 2 - 32.dp
+                StageLabel(st, Modifier.align(if (onRight) Alignment.CenterStart else Alignment.CenterEnd)
+                    .padding(horizontal = 12.dp).width(free.coerceIn(64.dp, w * 0.42f)))
                 Column(
-                    Modifier.align(if (x < 0.5f) Alignment.CenterEnd else Alignment.CenterStart).width(w * 0.34f).padding(horizontal = 6.dp),
-                    horizontalAlignment = if (x < 0.5f) Alignment.Start else Alignment.End,
-                ) {
-                    Text(
-                        st.node.title, color = if (st.unlocked) C.Text else C.Muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-                        maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = if (x < 0.5f) TextAlign.Start else TextAlign.End,
-                    )
-                    if (st.node.premium) PremiumTag()          // marker only: where a paywall gate can be added later
-                }
-                Column(
-                    Modifier.width(80.dp).offset(x = w * x - 40.dp, y = ITEM_H / 2 - size / 2),
+                    Modifier.width(size + 24.dp).offset(x = w * x - (size + 24.dp) / 2, y = ITEM_H / 2 - size / 2),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     StageNode(st, size) { vm.select(st) }
@@ -218,12 +224,12 @@ private fun PathSegments(x: Float, belowMid: Float?, aboveMid: Float?, litBelow:
         val w = size.width
         val h = size.height
         val cy = h / 2f
-        fun seg(path: Path, lit: Boolean) {
-            drawPath(path, TrackColor, style = Stroke(width = 12.dp.toPx(), cap = StrokeCap.Round))
-            if (lit) {
-                drawPath(path, C.Amber.copy(alpha = 0.18f), style = Stroke(width = 16.dp.toPx(), cap = StrokeCap.Round))
-                drawPath(path, C.Amber, style = Stroke(width = 5.dp.toPx(), cap = StrokeCap.Round))
-            }
+        fun seg(path: Path, lit: Boolean) {                              // glowing amber road: brighter where cleared
+            drawPath(path, Color.Black.copy(alpha = 0.40f), style = Stroke(width = 12.dp.toPx(), cap = StrokeCap.Round))
+            drawPath(path, C.Amber.copy(alpha = if (lit) 0.24f else 0.10f), style = Stroke(width = 18.dp.toPx(), cap = StrokeCap.Round))
+            drawPath(path, if (lit) Color(0xFFFFA630) else Color(0xFFB8631A).copy(alpha = 0.80f),
+                style = Stroke(width = (if (lit) 6.dp else 4.dp).toPx(), cap = StrokeCap.Round))
+            if (lit) drawPath(path, Color(0xFFFFE2A8), style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round))
         }
         if (belowMid != null) {
             val p = Path().apply {
@@ -245,13 +251,16 @@ private fun PathSegments(x: Float, belowMid: Float?, aboveMid: Float?, litBelow:
 @Composable
 private fun ZoneBanner(h: MapItem.ZoneHeader, modifier: Modifier) {
     val tint = ZoneColors[(listOf("A1", "A2", "B1", "B2").indexOf(h.level)).coerceAtLeast(0)]
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(14.dp)
     Column(
-        modifier.clip(shape).background(C.Card).border(1.5.dp, tint, shape).padding(horizontal = 20.dp, vertical = 8.dp),
+        modifier.clip(shape).background(Color.Black.copy(alpha = 0.62f)).border(1.5.dp, tint.copy(alpha = 0.9f), shape)
+            .padding(horizontal = 22.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("ZONE ${zoneNumber(h.level)} · ${h.level}", color = tint, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
-        Text("${h.stages} stages + boss · ★ ${h.stars}/${h.maxStars}", color = C.Muted, fontSize = 11.sp)
+        Text("ZONE ${zoneNumber(h.level)} · ${h.level}", color = tint, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold,
+            fontFamily = FontFamily.Serif, letterSpacing = 1.sp)
+        Image(painterResource(R.drawable.jm_divider), null, Modifier.width(150.dp), contentScale = ContentScale.FillWidth)
+        Text("${h.stages} stages + boss · ★ ${h.stars}/${h.maxStars}", color = Cream.copy(alpha = 0.8f), fontSize = 11.sp)
     }
 }
 
@@ -264,67 +273,86 @@ private fun StageNode(st: JourneyNodeState, size: Dp, onClick: () -> Unit) {
     val n = st.node
     val done = st.stars > 0
     val pulse by rememberInfiniteTransition(label = "pulse").animateFloat(
-        initialValue = 1f, targetValue = 1.22f,
-        animationSpec = infiniteRepeatable(tween(950, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "pulseScale",
+        initialValue = 1f, targetValue = 1.16f,
+        animationSpec = infiniteRepeatable(tween(1000, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "pulseScale",
     )
-    val ring = if (n.isBoss) BossRed else C.Amber
-    val borderColor = when {
-        !st.unlocked -> C.Border
-        n.isBoss -> BossRed
-        done || st.isCurrent -> C.Amber
-        else -> C.Border
+    val frame = when {
+        n.isBoss -> R.drawable.jm_boss_frame
+        !st.unlocked -> R.drawable.jm_node_bronze
+        else -> R.drawable.jm_node_gold
     }
-    val fill = when {
-        !st.unlocked -> Brush.verticalGradient(listOf(C.CardDeep, C.CardDeep))
-        done -> Brush.verticalGradient(listOf(Color(0xFFF7B258), Color(0xFFC46F1C)))
-        else -> Brush.verticalGradient(listOf(C.Card, C.CardDeep))
-    }
-
     Box(Modifier.size(size), contentAlignment = Alignment.Center) {
-        if (st.isCurrent && st.unlocked) {
-            // pulsing highlight ring on the active node
-            Box(Modifier.size(size).graphicsLayer { scaleX = pulse; scaleY = pulse; alpha = 1.3f - pulse + 0.1f }
-                .border(3.dp, ring, CircleShape))
-        } else if (done) {
-            Box(Modifier.size(size + 14.dp).background(Brush.radialGradient(listOf(C.Amber.copy(alpha = 0.32f), Color.Transparent)), CircleShape))
+        if (st.isCurrent && st.unlocked) {                              // pulsing halo on the active node
+            Image(painterResource(R.drawable.jm_ring_glow), null,
+                Modifier.requiredSize(size * 2.0f).graphicsLayer { scaleX = pulse; scaleY = pulse; alpha = 1.4f - pulse },
+                contentScale = ContentScale.Fit)
         }
-        Box(
-            Modifier.size(size).clip(CircleShape).background(fill)
-                .border(if (n.isBoss) 4.dp else 2.5.dp, borderColor, CircleShape).clickable(onClick = onClick),
-            contentAlignment = Alignment.Center,
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                when {
-                    !st.unlocked -> {
-                        Icon(Icons.Filled.Lock, "Locked", tint = C.Muted, modifier = Modifier.size(24.dp))
-                        Text("${n.stageNumber}", color = C.Muted.copy(alpha = 0.7f), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    }
-                    n.isBoss -> {
-                        Icon(Icons.Filled.EmojiEvents, "Boss", tint = if (done) DarkText else BossRed, modifier = Modifier.size(30.dp))
-                        Text("BOSS", color = if (done) DarkText else BossRed, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
-                    }
-                    else -> {
-                        if (n.iconUrl.isNotBlank()) {
-                            CategoryBadge(n.category.orEmpty(), n.iconKey, 24.dp, iconUrl = n.iconUrl)
-                        } else {
-                            Icon(CategoryStyle.icon(n.category.orEmpty(), n.iconKey), n.category,
-                                tint = if (done) DarkText else CategoryStyle.color(n.category.orEmpty()), modifier = Modifier.size(20.dp))
-                        }
-                        Text("${n.stageNumber}", color = if (done) DarkText else C.Text, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
-                    }
+        Image(painterResource(frame), n.title,
+            Modifier.fillMaxSize().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick),
+            contentScale = ContentScale.Fit)
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            when {
+                !st.unlocked -> {
+                    Image(painterResource(R.drawable.jm_lock), "Locked", Modifier.size(size * 0.36f), contentScale = ContentScale.Fit)
+                    if (!n.isBoss) Text("${n.stageNumber}", color = Cream.copy(alpha = 0.85f), fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Serif)
+                }
+                n.isBoss -> {
+                    Image(painterResource(R.drawable.jm_crown), "Boss", Modifier.size(size * 0.42f), contentScale = ContentScale.Fit)
+                    Text("BOSS", color = Gold, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
+                }
+                else -> {
+                    Icon(CategoryStyle.icon(n.category.orEmpty(), n.iconKey), n.category, tint = NodeInk, modifier = Modifier.size(size * 0.30f))
+                    Text("${n.stageNumber}", color = NodeInk, fontSize = (size.value * 0.27f).sp, fontWeight = FontWeight.ExtraBold,
+                        fontFamily = FontFamily.Serif)
                 }
             }
         }
     }
 }
 
+/** Stage name (serif, centred) with the glowing divider underneath; PREMIUM marker when the category is premium. */
+@Composable
+private fun StageLabel(st: JourneyNodeState, modifier: Modifier) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(st.node.title, color = if (st.unlocked) Cream else Cream.copy(alpha = 0.62f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+            fontFamily = FontFamily.Serif, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, lineHeight = 15.sp)
+        Image(painterResource(R.drawable.jm_divider), null, Modifier.fillMaxWidth(), contentScale = ContentScale.FillWidth,
+            alpha = if (st.unlocked) 1f else 0.55f)
+        if (st.node.premium) PremiumTag()
+    }
+}
+
+/** 0-3 stars (lit gold / dark metal), the middle one sits slightly higher like the reference. */
 @Composable
 private fun StarRow(stars: Int) {
-    Row(horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+    Row(horizontalArrangement = Arrangement.spacedBy(1.dp), verticalAlignment = Alignment.Top) {
         repeat(3) { i ->
-            Icon(Icons.Filled.Star, null, modifier = Modifier.size(14.dp),
-                tint = if (i < stars) C.Amber else Color.White.copy(alpha = 0.16f))
+            Image(painterResource(if (i < stars) R.drawable.jm_star_on else R.drawable.jm_star_off), null,
+                Modifier.size(16.dp).offset(y = if (i == 1) (-3).dp else 0.dp), contentScale = ContentScale.Fit)
         }
+    }
+}
+
+/** Full-screen castle backdrop (fixed behind the scrolling map) with a soft dark wash for readability. */
+@Composable
+private fun JourneyBackground() {
+    Box(Modifier.fillMaxSize()) {
+        Image(painterResource(R.drawable.jm_bg), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(
+            Color.Black.copy(alpha = 0.60f), Color.Black.copy(alpha = 0.12f), Color.Black.copy(alpha = 0.50f)))))
+    }
+}
+
+/** Header counter: artwork icon + value (stars collected, coins). */
+@Composable
+private fun ImagePill(res: Int, text: String) {
+    val shape = RoundedCornerShape(50)
+    Row(Modifier.clip(shape).background(Color.Black.copy(alpha = 0.55f)).border(1.dp, Color(0xFF8A5A22), shape)
+        .padding(start = 6.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Image(painterResource(res), null, Modifier.size(22.dp), contentScale = ContentScale.Fit)
+        Text(text, fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif, color = Cream, maxLines = 1)
     }
 }
 

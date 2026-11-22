@@ -146,32 +146,20 @@ private fun WordCard(ui: BattleUiState, vm: BattleViewModel, modifier: Modifier)
         true -> C.Heal
         null -> C.Amber
     }, tween(150), label = "cardBorder")
-    val meta = card?.let { ui.categoryMeta[categoryKey(it.category)] }       // category look from the sheet
-    val bgUrl = meta?.backgroundUrl.orEmpty()
-
     Box(
         modifier.fillMaxWidth()
             .drawBehind {                                                    // soft glowing frame
                 val r = CornerRadius(20.dp.toPx())
-                drawRoundRect(border.copy(alpha = 0.20f), cornerRadius = r, style = Stroke(16.dp.toPx()))
-                drawRoundRect(border.copy(alpha = 0.34f), cornerRadius = r, style = Stroke(8.dp.toPx()))
+                drawRoundRect(border.copy(alpha = 0.08f), cornerRadius = r, style = Stroke(14.dp.toPx()))
+                drawRoundRect(border.copy(alpha = 0.16f), cornerRadius = r, style = Stroke(6.dp.toPx()))
             }
             .clip(shape)
-            .background(Brush.verticalGradient(listOf(Color(0xFF2A1B12), Color(0xFF120E0C))))   // dark fallback gradient
-            .border(2.5.dp, border, shape),
+            // plain see-through glass: the arena stays visible behind the word
+            .background(Brush.verticalGradient(listOf(Color(0xFF1C1512).copy(alpha = 0.50f), Color(0xFF120E0C).copy(alpha = 0.34f))))
+            .border(1.5.dp, border.copy(alpha = 0.85f), shape),
     ) {
-        if (bgUrl.isNotBlank()) {
-            AsyncImage(
-                model = ImageRequest.Builder(LocalContext.current).data(bgUrl).crossfade(500).build(),
-                contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize(),
-            )
-        }
-        // scrim keeps the text readable on any picture
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(
-            Color.Black.copy(alpha = 0.15f), Color.Black.copy(alpha = 0.30f), Color.Black.copy(alpha = 0.78f)))))
 
         if (card != null) BoxWithConstraints(Modifier.fillMaxSize()) {
-            val badge = (maxHeight * 0.22f).coerceIn(34.dp, 66.dp)
             val textW = (maxWidth - 24.dp).value                      // usable width for the noun, in dp
             Tag(card.level, C.Amber, Modifier.align(Alignment.TopStart).padding(10.dp))
 
@@ -179,12 +167,6 @@ private fun WordCard(ui: BattleUiState, vm: BattleViewModel, modifier: Modifier)
                 Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                // circular glowing badge with the category's Icon Image
-                Box(contentAlignment = Alignment.Center) {
-                    Box(Modifier.size(badge + 14.dp).background(Brush.radialGradient(listOf(C.Amber.copy(alpha = 0.45f), Color.Transparent)), CircleShape))
-                    CategoryBadge(card.category, card.iconKey, badge, tint = C.Amber, iconUrl = meta?.iconUrl.orEmpty(), ring = 3.dp)
-                }
-
                 // focal area: (true article on a miss) + noun + English + Bengali
                 Column(Modifier.weight(1f).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center) {
