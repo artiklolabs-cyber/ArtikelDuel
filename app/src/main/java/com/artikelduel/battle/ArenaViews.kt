@@ -280,6 +280,23 @@ fun FloatingNumber(f: FloatingText, center: Offset, onExpired: (Long) -> Unit) {
 
 // ───────────────────────── Background ─────────────────────────
 
+/**
+ * Calmer arena colours so fighters and the card pop: saturation 55%, contrast 78%, slightly darker (tames highlights).
+ * (Compose colour matrices take the translation column in 0..255.)
+ */
+private val ARENA_GRADE: ColorFilter = run {
+    val c = 0.78f
+    val t = (0.5f * (1f - c) - 0.07f) * 255f
+    val m = ColorMatrix().apply { setToSaturation(0.55f) }
+    m *= ColorMatrix(floatArrayOf(
+        c, 0f, 0f, 0f, t,
+        0f, c, 0f, 0f, t,
+        0f, 0f, c, 0f, t,
+        0f, 0f, 0f, 1f, 0f,
+    ))
+    ColorFilter.colorMatrix(m)
+}
+
 /** Where the two painted rune rings sit inside bg_battle_arena (image px); fighters stand on them. */
 object ArenaMetrics {
     const val IMG_W = 1868f
@@ -309,10 +326,12 @@ fun ArenaBackground(map: ArenaMapping, playerGlow: Color, enemyGlow: Color, modi
         0.55f, 1f, infiniteRepeatable(tween(1400, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "ringPulse",
     )
     Box(modifier.fillMaxSize()) {
-        Image(painterResource(R.drawable.bg_battle_arena), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        Image(painterResource(R.drawable.bg_battle_arena), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
+            colorFilter = ARENA_GRADE)
         Canvas(Modifier.fillMaxSize()) {
             // vignette + top/bottom shading (HUD and answer buttons stay readable)
-            drawRect(Brush.radialGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.62f)),
+            drawRect(Color.Black.copy(alpha = 0.18f))                 // extra overall dimming
+            drawRect(Brush.radialGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.66f)),
                 center = Offset(size.width / 2f, size.height * 0.5f), radius = max(size.width, size.height) * 0.72f))
             drawRect(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.55f), Color.Transparent), 0f, size.height * 0.30f),
                 size = Size(size.width, size.height * 0.30f))
@@ -323,7 +342,7 @@ fun ArenaBackground(map: ArenaMapping, playerGlow: Color, enemyGlow: Color, modi
             fun ring(center: Offset, tint: Color) {
                 val cx = map.x(center.x); val cy = map.y(center.y)
                 val gw = ArenaMetrics.RING_W * map.scale * 1.15f; val gh = ArenaMetrics.RING_H * map.scale * 1.7f
-                drawOval(Brush.radialGradient(listOf(tint.copy(alpha = 0.50f * pulse), Color.Transparent), Offset(cx, cy), gw / 2f),
+                drawOval(Brush.radialGradient(listOf(tint.copy(alpha = 0.34f * pulse), Color.Transparent), Offset(cx, cy), gw / 2f),
                     topLeft = Offset(cx - gw / 2f, cy - gh / 2f), size = Size(gw, gh))
                 val rw = ArenaMetrics.RING_W * map.scale; val rh = ArenaMetrics.RING_H * map.scale
                 drawOval(tint.copy(alpha = 0.55f * pulse), Offset(cx - rw / 2f, cy - rh / 2f), Size(rw, rh), style = Stroke(2.dp.toPx()))

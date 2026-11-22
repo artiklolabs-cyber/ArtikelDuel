@@ -5,11 +5,15 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -56,9 +60,13 @@ import kotlin.math.roundToInt
 /** Center zone: status bar (Time / Combo / Score), word card with Listen + Hint, der/die/das buttons. */
 @Composable
 fun CenterPanel(ui: BattleUiState, vm: BattleViewModel, modifier: Modifier = Modifier) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         StatusBar(ui, vm)
-        WordCard(ui, vm, Modifier.weight(1f))
+        // compact card: height = what is left, width follows a portrait ratio and stays centred
+        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            WordCard(ui, vm, Modifier.fillMaxHeight().aspectRatio(0.9f, matchHeightConstraintsFirst = true))
+        }
+        ActionRow(ui, vm)
         ArticleRow(ui, vm)
     }
 }
@@ -81,9 +89,23 @@ private fun StatusBar(ui: BattleUiState, vm: BattleViewModel) {
             }, if (urgent) C.Danger else C.Amber)
             ComboBadge(ui.combo, ui.multiplier)
             StatPill(Icons.Filled.Star, "SCORE", "$score", C.Amber)
+            AutoReadPill(ui.autoRead, vm::toggleAutoRead)
         }
         LinearProgressIndicator({ frac }, Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)),
             color = if (urgent) C.Danger else C.Amber, trackColor = Color.White.copy(alpha = 0.10f))
+    }
+}
+
+/** Top-bar switch: when on, every new card is read aloud automatically (remembered between sessions). */
+@Composable
+private fun AutoReadPill(on: Boolean, onClick: () -> Unit) {
+    val tint = if (on) Color(0xFF1A0F00) else C.Muted
+    Row(Modifier.clip(RoundedCornerShape(50)).background(if (on) C.Amber else C.Surface)
+        .border(1.dp, if (on) C.Amber else C.Border, RoundedCornerShape(50))
+        .clickable(role = Role.Switch, onClick = onClick).padding(horizontal = 9.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Icon(Icons.AutoMirrored.Filled.VolumeUp, "Auto read", tint = tint, modifier = Modifier.size(15.dp))
+        Text("AUTO", fontSize = 10.sp, letterSpacing = 0.8.sp, color = tint, fontWeight = FontWeight.ExtraBold)
     }
 }
 
@@ -150,7 +172,7 @@ private fun WordCard(ui: BattleUiState, vm: BattleViewModel, modifier: Modifier)
 
         if (card != null) BoxWithConstraints(Modifier.fillMaxSize()) {
             val badge = (maxHeight * 0.22f).coerceIn(34.dp, 66.dp)
-            val compact = maxHeight < 230.dp
+            val textW = (maxWidth - 24.dp).value                      // usable width for the noun, in dp
             Tag(card.level, C.Amber, Modifier.align(Alignment.TopStart).padding(10.dp))
 
             Column(
@@ -173,37 +195,33 @@ private fun WordCard(ui: BattleUiState, vm: BattleViewModel, modifier: Modifier)
                     }
                     Text(card.prompt, color = Color.White, fontWeight = FontWeight.ExtraBold, fontFamily = FontFamily.Serif,
                         textAlign = TextAlign.Center, style = SHADOW,
-                        fontSize = when { card.prompt.length > 12 -> 32.sp; card.prompt.length > 9 -> 38.sp; else -> 46.sp },
+                        fontSize = (textW / (card.prompt.length * 0.62f)).coerceIn(16f, 42f).sp,      // long compounds shrink to fit
                         maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-                    if (!compact) Box(Modifier.padding(vertical = 5.dp).width(96.dp).height(1.dp)
-                        .background(Brush.horizontalGradient(listOf(Color.Transparent, C.Amber, Color.Transparent))))
-                    card.hints["en"]?.let {
-                        Text(it, color = Color.White.copy(alpha = 0.88f), fontSize = 17.sp, fontWeight = FontWeight.Medium, style = SHADOW,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-                    }
-                    card.hints["bn"]?.let {
-                        Text(it, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, style = SHADOW,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-                    }
                 }
 
                 AnimatedVisibility(showPanel,
                     enter = expandVertically(spring(stiffness = Spring.StiffnessMediumLow)) + fadeIn(),
                     exit = shrinkVertically() + fadeOut()) { HintPanel(card) }
 
-                Row(Modifier.clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.45f)).padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
-                    ListenPill(ui.speech, vm::listen)
-                    when {
-                        !ui.hintsEnabled -> ActionPill(Icons.Filled.Lock, "Hints off", C.Muted, enabled = false, minHeight = 38.dp) {}
-                        else -> ActionPill(
-                            if (showPanel) Icons.Filled.Check else Icons.Filled.Lightbulb,
-                            if (showPanel) "Hint shown" else "Hint", C.Amber,
-                            active = showPanel, enabled = ui.phase == BattlePhase.IDLE && !missed, minHeight = 38.dp,
-                            onClick = vm::toggleHint)
-                    }
-                }
             }
+        }
+    }
+}
+
+/** Listen (German TTS) + Hint (reveals meaning, plural, ending rule) right under the card. */
+@Composable
+private fun ActionRow(ui: BattleUiState, vm: BattleViewModel) {
+    val missed = ui.lastRoundCorrect == false
+    val showPanel = ui.hintOpen || missed
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)) {
+        ListenPill(ui.speech, vm::listen)
+        when {
+            !ui.hintsEnabled -> ActionPill(Icons.Filled.Lock, "Hints off", C.Muted, enabled = false, minHeight = 36.dp) {}
+            else -> ActionPill(
+                if (showPanel) Icons.Filled.Check else Icons.Filled.Lightbulb,
+                if (showPanel) "Hint shown" else "Hint", C.Amber,
+                active = showPanel, enabled = ui.phase == BattlePhase.IDLE && !missed, minHeight = 36.dp,
+                onClick = vm::toggleHint)
         }
     }
 }
@@ -228,14 +246,20 @@ private fun ListenPill(state: SpeechState, onClick: () -> Unit) {
 private fun HintPanel(card: DuelCard) {
     val shape = RoundedCornerShape(12.dp)
     val rule = ArticleHints.rule(card.prompt)
-    Column(Modifier.fillMaxWidth().clip(shape).background(Color.Black.copy(alpha = 0.55f)).border(1.dp, C.Amber.copy(alpha = 0.5f), shape)
-        .padding(horizontal = 10.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(Modifier.fillMaxWidth().clip(shape).background(Color.Black.copy(alpha = 0.58f)).border(1.dp, C.Amber.copy(alpha = 0.5f), shape)
+        .padding(horizontal = 10.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        card.hints["en"]?.let {
+            Text(it, color = Color.White.copy(alpha = 0.92f), fontSize = 16.sp, fontWeight = FontWeight.Medium,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+        }
+        card.hints["bn"]?.let {
+            Text(it, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+        }
         card.hints["plural"]?.let { HintLine("PLURAL", it, C.Text) }
         rule?.let { HintLine("RULE", it, C.Amber) }
         card.hints["note"]?.let { HintLine("CLUE", it, C.Text) }
-        if (card.hints["plural"] == null && rule == null && card.hints["note"] == null) {
-            Text("No extra hint for this word.", color = C.Muted, fontSize = 13.sp)
-        }
     }
 }
 
@@ -258,7 +282,7 @@ private enum class ArticleState { Idle, Correct, Wrong, Dimmed }
 
 @Composable
 private fun ArticleRow(ui: BattleUiState, vm: BattleViewModel) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 2.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         ui.choices.forEach { ch ->
             val st = when {
                 ui.correctChoiceId == null -> ArticleState.Idle
@@ -271,7 +295,9 @@ private fun ArticleRow(ui: BattleUiState, vm: BattleViewModel) {
     }
 }
 
-/** Thumb-sized (62dp) answer button: accent border/tint, press-scale, green pulse on the true article, red shake when wrong. */
+private val ButtonDark = Color(0xFF0C0810)
+
+/** Neon pill answer button (54dp): coloured rim + glow, dark tinted fill, press-scale, green pulse on the true article, red shake when wrong. */
 @Composable
 private fun ArticleButton(choice: Choice, state: ArticleState, enabled: Boolean, onClick: () -> Unit, modifier: Modifier) {
     val base = choiceColor(choice.colorKey)
@@ -285,40 +311,44 @@ private fun ArticleButton(choice: Choice, state: ArticleState, enabled: Boolean,
         if (state == ArticleState.Wrong) { shake.snapTo(18f); shake.animateTo(0f, spring(0.2f, Spring.StiffnessHigh)) }
     }
     val scale by animateFloatAsState(
-        when { pressed -> 0.93f; state == ArticleState.Correct -> 1.05f; else -> 1f },
+        when { pressed -> 0.94f; state == ArticleState.Correct -> 1.05f; else -> 1f },
         spring(Spring.DampingRatioMediumBouncy), label = "scale")
-    val container by animateColorAsState(when {
-        state == ArticleState.Correct -> C.Heal.copy(alpha = 0.30f)
-        state == ArticleState.Wrong -> C.Danger.copy(alpha = 0.32f)
-        state == ArticleState.Dimmed -> Color.Black.copy(alpha = 0.55f)
-        pressed -> base.copy(alpha = 0.40f)
-        else -> Color(0xFF120E0C).copy(alpha = 0.78f)
-    }, tween(120), label = "container")
-    val border = when (state) {
+    val tint = when (state) {
+        ArticleState.Correct -> C.Heal
+        ArticleState.Wrong -> C.Danger
+        ArticleState.Dimmed -> Color.Transparent
+        ArticleState.Idle -> base
+    }
+    val top by animateColorAsState(lerp(ButtonDark, tint, if (pressed) 0.45f else 0.26f), tween(120), label = "top")
+    val rim = when (state) {
         ArticleState.Correct -> C.Heal.copy(alpha = pulse)
         ArticleState.Wrong -> C.Danger
         ArticleState.Dimmed -> C.Border
         ArticleState.Idle -> base
     }
-    val glow = when (state) { ArticleState.Idle -> base; ArticleState.Correct -> C.Heal; ArticleState.Wrong -> C.Danger; ArticleState.Dimmed -> Color.Transparent }
-    Surface(onClick, modifier.height(62.dp).offset { IntOffset(shake.value.roundToInt(), 0) }
-        .graphicsLayer { scaleX = scale; scaleY = scale }
-        .drawBehind {                                                        // neon glow around the button
-            val r = CornerRadius(16.dp.toPx())
-            drawRoundRect(glow.copy(alpha = 0.18f), cornerRadius = r, style = Stroke(14.dp.toPx()))
-            drawRoundRect(glow.copy(alpha = 0.32f), cornerRadius = r, style = Stroke(6.dp.toPx()))
-        },
-        enabled = enabled, shape = RoundedCornerShape(16.dp), color = container,
-        border = BorderStroke(2.dp, border), interactionSource = source) {
-        Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-            when (state) {
-                ArticleState.Correct -> Icon(Icons.Filled.Check, null, tint = C.Heal, modifier = Modifier.size(20.dp))
-                ArticleState.Wrong -> Icon(Icons.Filled.Close, null, tint = C.Danger, modifier = Modifier.size(20.dp))
-                else -> Unit
+    Surface(
+        onClick,
+        modifier.height(54.dp).offset { IntOffset(shake.value.roundToInt(), 0) }
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .shadow(if (state == ArticleState.Dimmed) 0.dp else 12.dp, CircleShape, ambientColor = tint, spotColor = tint),
+        enabled = enabled, shape = CircleShape, color = Color.Transparent,
+        border = BorderStroke(2.5.dp, rim), interactionSource = source,
+    ) {
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(top, ButtonDark))), contentAlignment = Alignment.Center) {
+            Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                when (state) {
+                    ArticleState.Correct -> Icon(Icons.Filled.Check, null, tint = C.Heal, modifier = Modifier.size(20.dp))
+                    ArticleState.Wrong -> Icon(Icons.Filled.Close, null, tint = C.Danger, modifier = Modifier.size(20.dp))
+                    else -> Unit
+                }
+                if (state == ArticleState.Correct || state == ArticleState.Wrong) Spacer(Modifier.width(4.dp))
+                Text(choice.label, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, fontFamily = FontFamily.Serif,
+                    color = when (state) {
+                        ArticleState.Dimmed -> base.copy(alpha = 0.40f)
+                        ArticleState.Idle -> lerp(base, Color.White, 0.2f)
+                        else -> C.Text
+                    })
             }
-            if (state == ArticleState.Correct || state == ArticleState.Wrong) Spacer(Modifier.width(4.dp))
-            Text(choice.label, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, fontFamily = FontFamily.Serif,
-                color = when (state) { ArticleState.Dimmed -> base.copy(alpha = 0.45f); ArticleState.Idle -> base; else -> C.Text })
         }
     }
 }

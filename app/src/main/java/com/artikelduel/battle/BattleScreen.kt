@@ -110,8 +110,8 @@ private fun BattleArena(ui: BattleUiState, vm: BattleViewModel, onLeaveRequest: 
         Box(Modifier.fillMaxSize().then(shakeMod)) { ArenaBackground(arena, ui.player.accent, ui.enemyAsset.accent) }
 
         // 2 ─ UI zones: left HUD | center | right HUD
-        val centerW = (w * 0.36f).coerceIn(300.dp, 420.dp)
-        val hudW = ((w - centerW) / 2f - 50.dp).coerceAtLeast(120.dp)
+        val centerW = (w * 0.42f).coerceIn(300.dp, 400.dp)
+        val hudW = ((w - centerW) / 2f - 46.dp).coerceAtLeast(120.dp)
         Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 6.dp, vertical = 6.dp)) {
             CenterPanel(ui, vm, Modifier.align(Alignment.TopCenter).width(centerW).fillMaxHeight())
             PlayerHud(ui, vm, Modifier.align(Alignment.TopStart).padding(start = 40.dp, top = 2.dp).width(hudW))

@@ -79,6 +79,7 @@ data class BattleUiState(
     // end of duel
     val weaknessCount: Int = 0,
     val result: DuelResult? = null,
+    val autoRead: Boolean = false,                                      // speak every new card automatically
     val categoryMeta: Map<String, CategoryMetaEntity> = emptyMap(),   // category look from the sheet, by categoryKey()
     val journeyReward: JourneyReward? = null,   // set after a Journey stage result is stored (stars, bonus coins, unlock)
 ) {

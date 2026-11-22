@@ -35,6 +35,7 @@ class BattleViewModel(
     private val characters: CharacterRepository,
     private val journey: JourneyRepository,
     private val speech: SpeechController,
+    private val prefs: BattlePrefs,
     private val onFinished: (DuelResult) -> Unit = {},      // host hook: award event rewards, missions, analytics...
 ) : ViewModel() {
 
@@ -58,6 +59,7 @@ class BattleViewModel(
             enemy = startConfig.enemy,
             enemyAsset = catalog.enemy(startConfig.enemy),
             hintsEnabled = startConfig.modifier.hintsEnabled,
+            autoRead = prefs.autoRead,
         )
     )
     val ui: StateFlow<BattleUiState> = _ui.asStateFlow()
@@ -93,6 +95,14 @@ class BattleViewModel(
     fun listen() { _ui.value.card?.let { speech.speak(it.audioText) } }
 
     fun toggleSound() = _ui.update { it.copy(soundOn = !it.soundOn) }
+
+    /** Auto-read option (top bar): speaks the current card right away when switched on, remembered between sessions. */
+    fun toggleAutoRead() {
+        val on = !_ui.value.autoRead
+        prefs.autoRead = on
+        _ui.update { it.copy(autoRead = on) }
+        if (on) listen() else speech.stop()
+    }
 
     /** Call from ON_PAUSE / ON_RESUME and while a dialog is open: card timers stop while paused. */
     fun setPaused(value: Boolean) { paused = value; if (value) speech.stop() }
@@ -182,6 +192,7 @@ class BattleViewModel(
                 intent = st.intent, intentDamage = st.intentDamage,
             )
         }
+        if (_ui.value.autoRead && !paused) st.card?.let { speech.speak(it.audioText) }
     }
 
     private fun finish(st: DuelState) {

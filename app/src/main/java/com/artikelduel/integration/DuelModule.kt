@@ -22,6 +22,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import androidx.room.Room
 import com.artikelduel.battle.BattleRoute
+import com.artikelduel.battle.BattlePrefs
 import com.artikelduel.battle.BattleViewModel
 import com.artikelduel.battle.SpriteCatalog
 import com.artikelduel.battle.SpriteResolver
@@ -90,6 +91,7 @@ class DuelModule(context: Context, pack: ContentPack? = null) {
                 BattleViewModel(
                     repository, config, characterId, catalog, characters, journey,
                     SpeechHelper(appContext, Locale.forLanguageTag(repository.pack.speechLocale)),
+                    BattlePrefs(appContext),
                     onFinished,
                 )
             }
