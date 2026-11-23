@@ -114,6 +114,10 @@ class SpriteCatalog(private val resolver: SpriteResolver) {
         "der_grammatik_meister" to 0xFFFF5A36, "die_ausnahmen_hexe" to 0xFF8E5CFF, "das_chaos_konstrukt" to 0xFFFF8A3D,
         "deklination_shade" to 0xFFA06BFF, "kasus_brute" to 0xFFB08D57, "konjunktion_sentinel" to 0xFFE0524C,
         "plural_swarm_mage" to 0xFFB57CFF, "praeposition_raider" to 0xFF9B6BFF,
+        "silben_spaeher" to 0xFFB57CFF, "asche_bogenschuetze" to 0xFFFF8A3D, "endung_hexe" to 0xFFE8365D, "plural_waechter" to 0xFFC9BFB6,
+        "umlaut_greif" to 0xFFFF6B3A, "schatten_schreiber" to 0xFF9B6BFF, "glut_verzauberer" to 0xFFFFB400, "kompositum_schmied" to 0xFFE0524C,
+        "nebel_klingenmeister" to 0xFFA06BFF, "runen_golem" to 0xFFFFC857,
+        "das_astral_monolith" to 0xFFFFC233, "der_wort_kaiser" to 0xFFFFB347, "die_schatten_matriarchin" to 0xFFE8365D,
         "der_imperativ_titan" to 0xFFFF4B3A, "die_satzbau_koenigin" to 0xFFE8365D, "das_neutral_orakel" to 0xFFFFB400,
     )
     /** Per-enemy sideways nudge (fraction of screen width, + = right). Raider's scythes were reaching into the card. */

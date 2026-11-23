@@ -13,8 +13,8 @@ object BattleTiming {
     const val LUNGE_MS = 260L          // attacker lunges + projectile flies
     const val IMPACT_MS = 380L         // defender hurt: recoil, flash, shake
     const val RETURN_MS = 280L         // attacker returns to its spot
-    const val HOLD_HIT_MS = 750L       // beat after a correct answer: long enough to read the revealed hint (same as a miss)
-    const val HOLD_MISS_MS = 750L      // long enough to read the highlighted correct article
+    const val HOLD_HIT_MS = 120L       // short beat before the next card after a correct answer
+    const val HOLD_MISS_MS = 550L      // long enough to see the highlighted correct article
     const val HOLD_DOWN_MS = 650L      // extra beat when a fighter is knocked out
     const val FLOAT_MS = 1_000L        // floating number lifetime
 }
@@ -80,6 +80,7 @@ data class BattleUiState(
     val weaknessCount: Int = 0,
     val result: DuelResult? = null,
     val autoRead: Boolean = false,                                      // speak every new card automatically
+    val meaningLang: String = "bn",                                     // word-card meaning language: "bn" | "en" (lobby settings)
     val categoryMeta: Map<String, CategoryMetaEntity> = emptyMap(),   // category look from the sheet, by categoryKey()
     val journeyReward: JourneyReward? = null,   // set after a Journey stage result is stored (stars, bonus coins, unlock)
 ) {

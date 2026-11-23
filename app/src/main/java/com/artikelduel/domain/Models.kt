@@ -53,6 +53,22 @@ data class Enemy(
         val SatzbauKoenigin = Enemy("Die Satzbau-Königin", 240, 100, 23, 80, isBoss = true)
         val NeutralOrakel = Enemy("Das Neutral-Orakel", 260, 110, 24, 85, isBoss = true)
 
+        // 10 advanced enemies for the B1 / B2 zones (the first 10 stay in A1 / A2)
+        val SilbenSpaeher = Enemy("Silben-Späher", 110, 30, 16, 32)
+        val AscheBogenschuetze = Enemy("Asche-Bogenschütze", 115, 35, 17, 34)
+        val EndungHexe = Enemy("Endung-Hexe", 120, 40, 17, 36)
+        val PluralWaechter = Enemy("Plural-Wächter", 130, 45, 18, 38)
+        val UmlautGreif = Enemy("Umlaut-Greif", 130, 40, 19, 40)
+        val SchattenSchreiber = Enemy("Schatten-Schreiber", 135, 45, 19, 42)
+        val GlutVerzauberer = Enemy("Glut-Verzauberer", 140, 50, 20, 44)
+        val KompositumSchmied = Enemy("Kompositum-Schmied", 150, 55, 20, 46)
+        val NebelKlingenmeister = Enemy("Nebel-Klingenmeister", 150, 50, 21, 48)
+        val RunenGolem = Enemy("Runen-Golem", 170, 70, 22, 52)
+        // three new bosses: the B2 zone boss gate
+        val AstralMonolith = Enemy("Das Astral-Monolith", 280, 120, 25, 90, isBoss = true)
+        val WortKaiser = Enemy("Der Wort-Kaiser", 300, 130, 26, 95, isBoss = true)
+        val SchattenMatriarchin = Enemy("Die Schatten-Matriarchin", 320, 140, 28, 100, isBoss = true)
+
         /** The 10 regular enemies, weakest first. */
         val regulars = listOf(
             ArtikelScout, GenderTrickster, KasusWarden, TempoDuelist, SyntaxStalker,
@@ -60,7 +76,14 @@ data class Enemy(
         )
         /** The 6 bosses, weakest first. */
         val bosses = listOf(GrammatikMeister, AusnahmenHexe, ChaosKonstrukt, ImperativTitan, SatzbauKoenigin, NeutralOrakel)
-        val all = regulars + bosses
+        /** The 10 advanced enemies (B1 / B2), weakest first. */
+        val advanced = listOf(
+            SilbenSpaeher, AscheBogenschuetze, EndungHexe, PluralWaechter, UmlautGreif,
+            SchattenSchreiber, GlutVerzauberer, KompositumSchmied, NebelKlingenmeister, RunenGolem,
+        )
+        /** The 3 B2 bosses. */
+        val bossesB2 = listOf(AstralMonolith, WortKaiser, SchattenMatriarchin)
+        val all = regulars + advanced + bosses + bossesB2
         fun byId(id: String?) = all.firstOrNull { it.id == id }
     }
 }

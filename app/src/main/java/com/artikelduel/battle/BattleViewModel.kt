@@ -61,7 +61,7 @@ class BattleViewModel(
             enemy = startConfig.enemy,
             enemyAsset = catalog.enemy(startConfig.enemy),
             hintsEnabled = startConfig.modifier.hintsEnabled,
-            autoRead = prefs.autoRead, soundOn = prefs.soundOn,
+            autoRead = prefs.autoRead, soundOn = prefs.soundOn, meaningLang = prefs.meaningLang,
         )
     )
     val ui: StateFlow<BattleUiState> = _ui.asStateFlow()
@@ -247,7 +247,6 @@ class BattleViewModel(
                 phase = BattlePhase.PLAYER_ATTACKING, playerPose = SpritePose.Attack, playerLunging = true,
                 projectile = Projectile(fx, Side.Player, ev.crit),
                 correctChoiceId = after.card?.correctChoiceId, wrongChoiceId = null, lastRoundCorrect = true,
-                hintOpen = true,                                  // like a miss: show meaning / plural / rule after a correct answer too
             )
         }
         delay(BattleTiming.LUNGE_MS)
@@ -292,7 +291,6 @@ class BattleViewModel(
                 phase = BattlePhase.ENEMY_ATTACKING, enemyPose = SpritePose.Attack, enemyLunging = true,
                 projectile = Projectile(fx, Side.Enemy, heavy),
                 correctChoiceId = ev.correctId, wrongChoiceId = ev.chosenId, lastRoundCorrect = false,
-                hintOpen = true,                                  // reveal the meaning: learning moment
             )
         }
         delay(BattleTiming.LUNGE_MS)

@@ -402,6 +402,14 @@ private fun SettingsDialog(ui: LobbyUiState, vm: LobbyViewModel, onDismiss: () -
             }
             SettingRow("Sound", "Effects and haptics in battle", ui.soundOn, vm::setSound)
             SettingRow("Auto read", "Speak every new card automatically", ui.autoRead, vm::setAutoRead)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Meaning language", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, fontFamily = Serif, color = Cream)
+                Text("Shown under the word on the battle card", fontSize = 13.sp, fontFamily = Serif, color = Cream.copy(alpha = 0.7f))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Chip("বাংলা", ui.meaningLang == "bn") { vm.setMeaningLang("bn") }
+                    Chip("English", ui.meaningLang == "en") { vm.setMeaningLang("en") }
+                }
+            }
             TextButton(onDismiss, Modifier.align(Alignment.End)) { Text("Done", color = Gold, fontFamily = Serif, fontSize = 17.sp) }
         }
     }

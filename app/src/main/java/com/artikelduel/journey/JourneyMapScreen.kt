@@ -109,9 +109,7 @@ fun JourneyMapScreen(ui: JourneyUiState, vm: JourneyMapViewModel, onStart: (Duel
                 ImagePill(R.drawable.jm_star_on, "${ui.totalStars}/${ui.maxStars}")
                 Spacer(Modifier.width(6.dp))
                 ImagePill(R.drawable.jm_coin, "${ui.coins}")
-                IconButton({ vm.refresh() }, enabled = ui.sync.state != SyncState.Syncing) {
-                    Icon(Icons.Filled.Refresh, "Refresh words", tint = C.Text)
-                }
+                Spacer(Modifier.width(12.dp))
             }
 
             // ── map ──
@@ -360,13 +358,13 @@ private fun CurrentNodeFx(size: Dp) {
         fun off(d: Float) = IntOffset((c.x - d / 2f).toInt(), (c.y - d / 2f).toInt())
         // ONE shared scale for both layers: when the frame swells by x%, the ring swells by x% at the same moment.
         val k = 1f + 0.06f * breathe
-        // frame: its ring is ~70% of the artwork, so draw it ~1.43x the node size (artwork re-centred on the circle)
-        val fd = s * 1.43f * k
-        drawImage(frame, dstOffset = off(fd), dstSize = dst(fd), alpha = 0.80f + 0.20f * breathe,
-            blendMode = BlendMode.Screen, filterQuality = FilterQuality.Medium)
-        // ring: slightly outside the frame, rotating around the same centre
-        val rd = s * 1.48f * k
+        // smaller than before: frame ring ~70% of its artwork -> ~1.22x the node size; ring a touch larger
+        val fd = s * 1.22f * k
+        val rd = s * 1.28f * k
+        // frame and ring rotate together (same angle), pivoting on the shared centre
         rotate(spin, pivot = c) {
+            drawImage(frame, dstOffset = off(fd), dstSize = dst(fd), alpha = 0.80f + 0.20f * breathe,
+                blendMode = BlendMode.Screen, filterQuality = FilterQuality.Medium)
             drawImage(ring, dstOffset = off(rd), dstSize = dst(rd), alpha = 0.80f + 0.20f * breathe,
                 blendMode = BlendMode.Screen, filterQuality = FilterQuality.Medium)
         }

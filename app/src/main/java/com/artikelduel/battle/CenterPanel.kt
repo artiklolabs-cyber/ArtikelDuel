@@ -139,7 +139,7 @@ private fun ComboBadge(combo: Int, mult: Int) {
 private fun WordCard(ui: BattleUiState, vm: BattleViewModel, modifier: Modifier) {
     val card = ui.card
     val missed = ui.lastRoundCorrect == false
-    val showPanel = ui.hintOpen || missed                    // after a miss the extra info is always revealed
+    val showPanel = ui.hintOpen                              // the Hint button (plural) is the only thing that opens the panel
     val shape = RoundedCornerShape(20.dp)
     val border by animateColorAsState(when (ui.lastRoundCorrect) {
         false -> C.Danger
@@ -179,6 +179,13 @@ private fun WordCard(ui: BattleUiState, vm: BattleViewModel, modifier: Modifier)
                         textAlign = TextAlign.Center, style = SHADOW,
                         fontSize = (textW / (card.prompt.length * 0.62f)).coerceIn(16f, 42f).sp,      // long compounds shrink to fit
                         maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                    // meaning in the language chosen in the lobby settings (falls back to the other one)
+                    val meaning = (if (ui.meaningLang == "en") card.hints["en"] ?: card.hints["bn"] else card.hints["bn"] ?: card.hints["en"])
+                    meaning?.let {
+                        Text(it, color = Color.White.copy(alpha = 0.92f), textAlign = TextAlign.Center, style = SHADOW,
+                            fontSize = if (ui.meaningLang == "en") 17.sp else 20.sp, fontWeight = FontWeight.SemiBold,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+                    }
                 }
 
                 AnimatedVisibility(showPanel,
@@ -190,19 +197,21 @@ private fun WordCard(ui: BattleUiState, vm: BattleViewModel, modifier: Modifier)
     }
 }
 
-/** Listen (German TTS) + Hint (reveals meaning, plural, ending rule) right under the card. */
+/** Listen (German TTS) + Hint. Hint only reveals the PLURAL, and only when tapped. */
 @Composable
 private fun ActionRow(ui: BattleUiState, vm: BattleViewModel) {
-    val missed = ui.lastRoundCorrect == false
-    val showPanel = ui.hintOpen || missed
+    val card = ui.card
+    val hasPlural = card?.hints?.get("plural") != null
+    val showPanel = ui.hintOpen
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)) {
         ListenPill(ui.speech, vm::listen)
         when {
             !ui.hintsEnabled -> ActionPill(Icons.Filled.Lock, "Hints off", C.Muted, enabled = false, minHeight = 36.dp) {}
+            !hasPlural -> ActionPill(Icons.Filled.Lightbulb, "No plural", C.Muted, enabled = false, minHeight = 36.dp) {}
             else -> ActionPill(
                 if (showPanel) Icons.Filled.Check else Icons.Filled.Lightbulb,
-                if (showPanel) "Hint shown" else "Hint", C.Amber,
-                active = showPanel, enabled = ui.phase == BattlePhase.IDLE && !missed, minHeight = 36.dp,
+                if (showPanel) "Plural shown" else "Hint", C.Amber,
+                active = showPanel, enabled = ui.phase == BattlePhase.IDLE, minHeight = 36.dp,
                 onClick = vm::toggleHint)
         }
     }
@@ -227,21 +236,9 @@ private fun ListenPill(state: SpeechState, onClick: () -> Unit) {
 @Composable
 private fun HintPanel(card: DuelCard) {
     val shape = RoundedCornerShape(12.dp)
-    val rule = ArticleHints.rule(card.prompt)
     Column(Modifier.fillMaxWidth().clip(shape).background(Color.Black.copy(alpha = 0.58f)).border(1.dp, C.Amber.copy(alpha = 0.5f), shape)
-        .padding(horizontal = 10.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        card.hints["en"]?.let {
-            Text(it, color = Color.White.copy(alpha = 0.92f), fontSize = 16.sp, fontWeight = FontWeight.Medium,
-                maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-        }
-        card.hints["bn"]?.let {
-            Text(it, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold,
-                maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
-        }
+        .padding(horizontal = 10.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         card.hints["plural"]?.let { HintLine("PLURAL", it, C.Text) }
-        rule?.let { HintLine("RULE", it, C.Amber) }
-        card.hints["note"]?.let { HintLine("CLUE", it, C.Text) }
     }
 }
 

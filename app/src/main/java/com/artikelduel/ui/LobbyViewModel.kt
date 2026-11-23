@@ -29,6 +29,7 @@ data class LobbyUiState(
     val eventTitle: String? = null,
     val soundOn: Boolean = true,            // lobby settings: battle sound + haptics
     val autoRead: Boolean = false,          // lobby settings: speak every new card
+    val meaningLang: String = "bn",         // lobby settings: meaning language on the word card ("bn" | "en")
     val unlockedPairs: Set<Pair<String, String>>? = null,   // (level, category) stages opened on the Journey Map; null = unknown (nothing locked)
     val eventTickets: Int = 0,              // Weekend PvP tickets (mission rewards)
     val claimableMissions: Int = 0,         // finished, unclaimed Daily / Weekly missions
@@ -61,7 +62,7 @@ class LobbyViewModel(
             enemy = Enemy.all.firstOrNull { it.name == request?.enemyName || it.id == request?.enemyName } ?: Enemy.ArtikelScout,
             modifier = DuelModifier.byId(request?.modifierId) ?: DuelModifier.Standard,
             eventTitle = request?.eventTitle,
-            soundOn = prefs.soundOn, autoRead = prefs.autoRead,
+            soundOn = prefs.soundOn, autoRead = prefs.autoRead, meaningLang = prefs.meaningLang,
         )
     )
     val ui: StateFlow<LobbyUiState> = _ui.asStateFlow()
@@ -106,6 +107,7 @@ class LobbyViewModel(
     fun setEnemy(e: Enemy) = _ui.update { it.copy(enemy = e) }
     fun setModifier(m: DuelModifier) = _ui.update { it.copy(modifier = m) }
     fun setSound(on: Boolean) { prefs.soundOn = on; _ui.update { it.copy(soundOn = on) } }
+    fun setMeaningLang(lang: String) { prefs.meaningLang = lang; _ui.update { it.copy(meaningLang = prefs.meaningLang) } }
     fun setAutoRead(on: Boolean) { prefs.autoRead = on; _ui.update { it.copy(autoRead = on) } }
 
     /** Builds the config handed to the battle screen (Event button, journey level or mission can build the same). */

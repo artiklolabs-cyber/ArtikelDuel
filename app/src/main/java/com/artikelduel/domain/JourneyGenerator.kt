@@ -28,12 +28,14 @@ data class JourneyNode(
     val part: Int,                     // 1-based part of the category at this level
     val parts: Int,                    // 1 (A1), 2 (A2), 3 (B1), 4 (B2)
     val enemy: Enemy,
+    val bossPart: Int = 1,             // zone boss gates hold several bosses (A1: 1, A2: 2, B1: 3, B2: 3): this is boss N ...
+    val bossParts: Int = 1,            // ... of this many
 ) {
     val isBoss: Boolean get() = category == null
     /** "Daily Life 2/3"; plain "Daily Life" when the level has a single part. */
     val title: String
         get() = when {
-            isBoss -> "Zone Boss · $level"
+            isBoss -> if (bossParts > 1) "Zone Boss · $level $bossPart/$bossParts" else "Zone Boss · $level"
             parts > 1 -> "$category $part/$parts"
             else -> category.orEmpty()
         }
@@ -80,17 +82,21 @@ object JourneyGenerator {
                             stageNumber = stageNo, category = st.category, iconKey = st.iconKey, iconUrl = st.iconUrl,
                             backgroundUrl = st.backgroundUrl, wordCount = partRange(st.wordCount, parts, p).count(),
                             premium = st.premium, part = p + 1, parts = parts,
-                            enemy = if (last) finaleEnemy(zoneIdx, stageNo) else normalEnemy(zoneIdx, stageNo - 1),
+                            enemy = normalEnemy(zoneIdx, stageNo - 1),
                         )
                     }
                 }
             }
             addBlock(free)
-            nodes += JourneyNode(                                           // Block 2: Zone Boss Gate
-                id = bossId(level), index = nodes.size, level = level, zoneIndex = zoneIdx, stageNumber = 0,
-                category = null, iconKey = "", iconUrl = "", backgroundUrl = "", wordCount = inZone.sumOf { it.wordCount },
-                premium = false, part = 1, parts = 1, enemy = bossEnemy(zoneIdx),
-            )
+            val gate = bossGates[zoneIdx]                                   // Block 2: Zone Boss Gate = 1 / 2 / 3 / 3 bosses in a row
+            gate.indices.forEach { b ->
+                nodes += JourneyNode(
+                    id = bossNodeId(level, b), index = nodes.size, level = level, zoneIndex = zoneIdx, stageNumber = 0,
+                    category = null, iconKey = "", iconUrl = "", backgroundUrl = "", wordCount = inZone.sumOf { it.wordCount },
+                    premium = false, part = 1, parts = 1, enemy = bossEnemy(zoneIdx, b),
+                    bossPart = b + 1, bossParts = gate.size,
+                )
+            }
             addBlock(premium)
         }
         return nodes
@@ -99,14 +105,23 @@ object JourneyGenerator {
     fun nodeId(level: String, category: String, part: Int = 1, parts: Int = 1) =
         "${level}_${slug(category)}" + if (parts > 1) "_p$part" else ""
     fun bossId(level: String) = "${level}_boss"
+    /** First boss keeps the old id (saved progress stays valid); extra bosses of the gate get _boss_2, _boss_3. */
+    fun bossNodeId(level: String, index: Int) = if (index == 0) bossId(level) else "${level}_boss_${index + 1}"
 
     // ── enemy scaling: same names (=> same sprites), stronger stats per zone / stage ──
 
-    private val bossGate = listOf(Enemy.GrammatikMeister, Enemy.AusnahmenHexe, Enemy.ChaosKonstrukt, Enemy.ImperativTitan)
+    /** The 6 original bosses are spread over A1 (1), A2 (2) and B1 (3); the 3 new ones guard B2. */
+    private val bossGates = listOf(
+        listOf(Enemy.GrammatikMeister),
+        listOf(Enemy.AusnahmenHexe, Enemy.ChaosKonstrukt),
+        listOf(Enemy.ImperativTitan, Enemy.SatzbauKoenigin, Enemy.NeutralOrakel),
+        Enemy.bossesB2,
+    )
     private val bossScale = floatArrayOf(1.0f, 1.1f, 1.2f, 1.3f)
 
     private fun normalEnemy(zoneIdx: Int, stageIdx: Int): Enemy {
-        val base = Enemy.regulars[stageIdx % Enemy.regulars.size]
+        val pool = if (zoneIdx >= 2) Enemy.advanced else Enemy.regulars       // B1 / B2 meet the new 10, A1 / A2 the original 10
+        val base = pool[stageIdx % pool.size]
         val hpScale = 1f + 0.35f * zoneIdx + 0.004f * stageIdx
         val atkScale = 1f + 0.12f * zoneIdx
         return base.copy(
@@ -115,8 +130,8 @@ object JourneyGenerator {
         )
     }
 
-    private fun bossEnemy(zoneIdx: Int): Enemy {
-        val base = bossGate[zoneIdx]
+    private fun bossEnemy(zoneIdx: Int, index: Int): Enemy {
+        val base = bossGates[zoneIdx][index]
         val k = bossScale[zoneIdx]
         return base.copy(
             maxHp = round5(base.maxHp * k), maxShield = round5(base.maxShield * k),

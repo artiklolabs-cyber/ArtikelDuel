@@ -29,6 +29,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -57,7 +58,7 @@ fun MissionsScreen(ui: MissionsUiState, vm: MissionsViewModel, onBack: () -> Uni
     Box(Modifier.fillMaxSize()) {
         Image(painterResource(R.drawable.lb_bg), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
-            0f to Color.Black.copy(alpha = 0.35f), 0.2f to Color.Black.copy(alpha = 0.88f), 1f to Color(0xFF0B0807).copy(alpha = 0.96f))))
+            0f to Color.Black.copy(alpha = 0.20f), 0.22f to Color.Black.copy(alpha = 0.62f), 1f to Color(0xFF0B0807).copy(alpha = 0.88f))))
 
         Column(Modifier.fillMaxSize()) {
             // ── header: back, title, Coins + Event Ticket balances ──
@@ -158,14 +159,20 @@ private fun TabChip(text: String, claimable: Int, selected: Boolean, modifier: M
 @Composable
 private fun MissionCard(m: MissionItem, onClaim: () -> Unit) {
     val shape = RoundedCornerShape(14.dp)
-    val borderColor = when { m.isClaimable -> ClaimGreen; m.claimed -> Color(0xFF4A3B32); else -> Color(0xFF6B4A28) }
+    val borderColor = when { m.isClaimable -> Color(0xFFFFB02E); m.claimed -> Color(0xFF6B4A28); else -> Color(0xFFB8741F) }
     Row(
-        Modifier.fillMaxWidth().clip(shape).background(Color.Black.copy(alpha = if (m.claimed) 0.40f else 0.60f))
-            .border(if (m.isClaimable) 1.8.dp else 1.dp, borderColor, shape).padding(12.dp),
+        Modifier.fillMaxWidth()
+            .then(if (m.isClaimable) Modifier.drawBehind {                // ready to claim: glowing amber edge
+                val r = androidx.compose.ui.geometry.CornerRadius(14.dp.toPx())
+                drawRoundRect(Color(0xFFFFB02E).copy(alpha = 0.10f), cornerRadius = r, style = androidx.compose.ui.graphics.drawscope.Stroke(14.dp.toPx()))
+                drawRoundRect(Color(0xFFFFB02E).copy(alpha = 0.20f), cornerRadius = r, style = androidx.compose.ui.graphics.drawscope.Stroke(6.dp.toPx()))
+            } else Modifier)
+            .clip(shape).background(Color.Black.copy(alpha = if (m.claimed) 0.45f else 0.62f))
+            .border(if (m.isClaimable) 2.dp else 1.2.dp, borderColor, shape).padding(14.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            Text(m.title, fontSize = 15.sp, fontFamily = Serif, fontWeight = FontWeight.SemiBold, lineHeight = 18.sp,
+            Text(m.title, fontSize = 17.sp, fontFamily = Serif, fontWeight = FontWeight.SemiBold, lineHeight = 21.sp,
                 color = if (m.claimed) Cream.copy(alpha = 0.55f) else Cream, maxLines = 2, overflow = TextOverflow.Ellipsis)
             ProgressBar(m)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -181,8 +188,8 @@ private fun MissionCard(m: MissionItem, onClaim: () -> Unit) {
             m.isClaimable -> Text(
                 "Claim", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, fontFamily = Serif, color = Ink,
                 modifier = Modifier.width(78.dp).clip(RoundedCornerShape(50))
-                    .background(Brush.verticalGradient(listOf(Color(0xFF9BE8A6), ClaimGreen, Color(0xFF3FA356))))
-                    .border(1.5.dp, Color(0xFFD6FFDD), RoundedCornerShape(50))
+                    .background(Brush.verticalGradient(listOf(Color(0xFFFFC857), Color(0xFFF59E3D), Color(0xFFD9741B))))
+                    .border(1.5.dp, Color(0xFFFFE2A8), RoundedCornerShape(50))
                     .clickable(role = Role.Button, onClick = onClaim).padding(vertical = 10.dp),
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
@@ -200,7 +207,7 @@ private fun ProgressBar(m: MissionItem) {
         Box(Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp)).background(Color.White.copy(alpha = 0.10f))) {
             Box(Modifier.fillMaxHeight().fillMaxWidth(frac)
                 .background(Brush.horizontalGradient(listOf(Color(0xFFD9741B), C.Amber, Color(0xFFFFC857))))
-                .then(if (m.isComplete) Modifier.background(ClaimGreen.copy(alpha = 0.35f)) else Modifier))
+                )
         }
         Text("${"%,d".format(m.progress)} / ${"%,d".format(m.target)}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = C.Muted)
     }
