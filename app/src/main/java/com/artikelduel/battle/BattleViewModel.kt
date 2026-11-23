@@ -247,6 +247,7 @@ class BattleViewModel(
                 phase = BattlePhase.PLAYER_ATTACKING, playerPose = SpritePose.Attack, playerLunging = true,
                 projectile = Projectile(fx, Side.Player, ev.crit),
                 correctChoiceId = after.card?.correctChoiceId, wrongChoiceId = null, lastRoundCorrect = true,
+                hintOpen = true,                                  // like a miss: show meaning / plural / rule after a correct answer too
             )
         }
         delay(BattleTiming.LUNGE_MS)

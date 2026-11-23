@@ -29,6 +29,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -236,18 +238,20 @@ private fun MissionsBanner(claimable: Int, tickets: Int, onClick: () -> Unit) {
         .clickable(role = Role.Button, onClick = onClick)) {
         Image(painterResource(R.drawable.lb_banner_missions), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         Row(Modifier.fillMaxSize().padding(start = 16.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.fillMaxWidth(0.52f)) {      // the banner art is dark on the left: text lives there
+            Image(painterResource(R.drawable.ic_missions), null, Modifier.size(72.dp), contentScale = ContentScale.Fit)
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {               // the banner art is dark on the left: text lives there
                 Text("Missions", fontSize = 28.sp, fontWeight = FontWeight.Bold, fontFamily = Serif, color = Gold, style = TextShadow, maxLines = 1)
                 Text(
                     if (claimable > 0) "$claimable reward${if (claimable > 1) "s" else ""} ready to claim" else "Daily & weekly rewards · $tickets ticket${if (tickets == 1) "" else "s"}",
                     fontSize = 14.sp, fontFamily = Serif, color = Cream, style = TextShadow, maxLines = 2, lineHeight = 17.sp,
                 )
             }
-            Spacer(Modifier.weight(1f))
             if (claimable > 0) {
                 Text("$claimable", fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = Ink,
                     modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0xFF6FCF7F)).padding(horizontal = 9.dp, vertical = 3.dp))
             }
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Gold, modifier = Modifier.size(32.dp))
         }
     }
 }
@@ -282,7 +286,7 @@ private fun <T> ChipRow(
     isLocked: (T) -> Boolean = { false }, onLockedClick: (T) -> Unit = {},
 ) {
     // single scrollable line = compact vertical rhythm, no wrapping chip walls
-    Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 10.dp, horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         items.forEach { item ->
             val locked = isLocked(item)
             Chip(label(item), item == selected && !locked, locked) { if (locked) onLockedClick(item) else onSelect(item) }
@@ -295,7 +299,10 @@ private fun Chip(text: String, selected: Boolean, locked: Boolean = false, onCli
     val shape = RoundedCornerShape(50)
     Row(
         Modifier.height(44.dp)
-            .then(if (selected) Modifier.shadow(10.dp, shape, ambientColor = C.Amber, spotColor = C.Amber) else Modifier)
+            .then(if (selected) Modifier.drawBehind {          // centred amber glow: no downward offset, nothing clipped at the bottom
+                for (i in 1..4) drawRoundRect(C.Amber.copy(alpha = 0.07f), topLeft = Offset(-i * 2.5.dp.toPx(), -i * 2.5.dp.toPx()),
+                    size = Size(size.width + i * 5.dp.toPx(), size.height + i * 5.dp.toPx()), cornerRadius = CornerRadius(size.height / 2f + i * 2.5.dp.toPx()))
+            } else Modifier)
             .clip(shape)
             .background(if (selected) Color(0xFF2B1A0A) else Color(0xFF211710).copy(alpha = if (locked) 0.6f else 0.92f))
             .border(if (selected) 2.dp else 1.dp, if (selected) C.Amber else Brown.copy(alpha = if (locked) 0.6f else 1f), shape)
