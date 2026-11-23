@@ -37,6 +37,13 @@ class JourneyRepository(private val db: DuelDatabase) {
             states(JourneyGenerator.build(statsOf(counts, meta)), progress.associate { it.nodeId to it.stars })
         }
 
+    /** (level, category) pairs the Journey Map has opened. Lobby duels may only draw words from these. */
+    suspend fun unlockedPairs(): Set<Pair<String, String>> {
+        val all = JourneyGenerator.build(statsOf(db.nounDao().categoryCounts(), db.categoryMetaDao().all()))
+        val stars = progressDao.all().associate { it.nodeId to it.stars }
+        return unlockedPairsOf(states(all, stars))
+    }
+
     /** Finishes a stage: stores the best stars, pays the bonus, all in one transaction with the coin balance. */
     suspend fun complete(r: DuelResult): JourneyReward? {
         val nodeId = r.journeyNodeId ?: return null
@@ -101,3 +108,7 @@ class JourneyRepository(private val db: DuelDatabase) {
         }
     }
 }
+
+/** (level, category) of every unlocked category stage; boss gates have no category and are skipped. */
+fun unlockedPairsOf(nodes: List<JourneyNodeState>): Set<Pair<String, String>> =
+    nodes.filter { it.unlocked && it.node.category != null }.map { it.node.level to it.node.category!! }.toSet()

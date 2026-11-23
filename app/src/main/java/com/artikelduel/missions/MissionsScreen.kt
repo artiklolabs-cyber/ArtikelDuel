@@ -63,6 +63,8 @@ fun MissionsScreen(ui: MissionsUiState, vm: MissionsViewModel, onBack: () -> Uni
             // ── header: back, title, Coins + Event Ticket balances ──
             Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = C.Text) }
+                Image(painterResource(R.drawable.ic_missions), null, Modifier.size(44.dp), contentScale = ContentScale.Fit)
+                Spacer(Modifier.width(8.dp))
                 Column(Modifier.weight(1f)) {
                     Text("Missions", fontSize = 28.sp, fontWeight = FontWeight.Bold, fontFamily = Serif, color = Gold)
                     Text("Daily & Weekly rewards", fontSize = 13.sp, fontFamily = Serif, color = Gold.copy(alpha = 0.85f))

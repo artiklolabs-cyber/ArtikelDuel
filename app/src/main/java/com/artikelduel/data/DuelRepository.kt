@@ -18,13 +18,18 @@ class DuelRepository(private val db: DuelDatabase, val pack: ContentPack) {
     /** Category look/access by [categoryKey]; empty when the category file was never synced. */
     suspend fun categoryMeta(): Map<String, CategoryMetaEntity> = db.categoryMetaDao().all().associateBy { it.key }
 
-    suspend fun buildDeck(config: DuelConfig): List<DuelCard> {
+    /**
+     * [allowed] = the (level, category) pairs unlocked on the Journey Map. When given, only those words are used
+     * (lobby duels): a category opened at A1 never pulls in its A2 words, and Mixed stays inside what is unlocked.
+     */
+    suspend fun buildDeck(config: DuelConfig, allowed: Set<Pair<String, String>>? = null): List<DuelCard> {
         if (config.modifier.weaknessOnly) {
             val ids = weak.all(pack.id).map { it.cardId }
             val cards = pack.cardsByIds(ids)
             if (cards.isNotEmpty()) return cards
         }
         var cards = pack.cards(config.category, config.level)
+        if (allowed != null) cards = cards.filter { (it.level to it.category) in allowed }
         if (config.parts > 1 && config.category != null) {                  // Journey: this stage's slice of the category
             val range = JourneyGenerator.partRange(cards.size, config.parts, config.part)
             cards = cards.slice(range)

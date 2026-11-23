@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.artikelduel.battle.BattlePrefs
 import com.artikelduel.data.DuelRepository
 import com.artikelduel.data.JourneyRepository
+import com.artikelduel.data.unlockedPairsOf
 import com.artikelduel.data.PlayerStatsEntity
 import com.artikelduel.domain.*
 import com.artikelduel.missions.MissionRepository
@@ -28,7 +29,7 @@ data class LobbyUiState(
     val eventTitle: String? = null,
     val soundOn: Boolean = true,            // lobby settings: battle sound + haptics
     val autoRead: Boolean = false,          // lobby settings: speak every new card
-    val unlockedCategories: Set<String>? = null,   // categories opened on the Journey Map; null = not known yet (nothing is locked)
+    val unlockedPairs: Set<Pair<String, String>>? = null,   // (level, category) stages opened on the Journey Map; null = unknown (nothing locked)
     val eventTickets: Int = 0,              // Weekend PvP tickets (mission rewards)
     val claimableMissions: Int = 0,         // finished, unclaimed Daily / Weekly missions
     val pvpState: PvpArenaState = PvpArenaState.ComingSoon,
@@ -36,7 +37,12 @@ data class LobbyUiState(
     val pvpEntryCost: Int = 1,
 ) {
     /** A category is locked until the Journey Map has opened at least one of its stages. */
-    fun isCategoryLocked(category: String): Boolean = unlockedCategories?.let { category !in it } ?: false
+    fun isCategoryLocked(category: String): Boolean = unlockedPairs?.none { it.second == category } ?: false
+
+    /** A level is locked when the chosen category (or, for "All", any category) has no opened stage at that level. */
+    fun isLevelLocked(level: String): Boolean = unlockedPairs?.let { pairs ->
+        if (category != null) (level to category) !in pairs else pairs.none { it.first == level }
+    } ?: false
 }
 
 class LobbyViewModel(
@@ -66,9 +72,12 @@ class LobbyViewModel(
         repo.weaknessCount.onEach { c -> _ui.update { it.copy(weaknessCount = c) } }.launchIn(viewModelScope)
         repo.playerStats.onEach { s -> _ui.update { it.copy(stats = s) } }.launchIn(viewModelScope)
         journey?.nodes?.onEach { nodes ->
-            // a category is open when any of its Journey stages is unlocked; an empty map (still loading) locks nothing
-            val open = if (nodes.isEmpty()) null else nodes.filter { it.unlocked }.mapNotNull { it.node.category }.toSet()
-            _ui.update { it.copy(unlockedCategories = open) }
+            // an empty map (still loading) locks nothing
+            val open = if (nodes.isEmpty()) null else unlockedPairsOf(nodes)
+            _ui.update { st ->
+                val next = st.copy(unlockedPairs = open)
+                if (st.level != null && next.isLevelLocked(st.level)) next.copy(level = null) else next   // selection became invalid
+            }
         }?.launchIn(viewModelScope)
         missions?.let { m ->
             m.wallet.onEach { w -> _ui.update { it.copy(eventTickets = w.eventTickets) } }.launchIn(viewModelScope)
@@ -84,9 +93,16 @@ class LobbyViewModel(
     /** Locked categories (not yet reached on the Journey Map) cannot be selected. */
     fun setCategory(c: String?) {
         if (c != null && _ui.value.isCategoryLocked(c)) return
-        _ui.update { it.copy(category = c) }
+        _ui.update { st ->
+            val next = st.copy(category = c)
+            // levels this category has not opened yet cannot stay selected: fall back to Mixed
+            if (st.level != null && next.isLevelLocked(st.level)) next.copy(level = null) else next
+        }
     }
-    fun setLevel(l: String?) = _ui.update { it.copy(level = l) }
+    fun setLevel(l: String?) {
+        if (l != null && _ui.value.isLevelLocked(l)) return
+        _ui.update { it.copy(level = l) }
+    }
     fun setEnemy(e: Enemy) = _ui.update { it.copy(enemy = e) }
     fun setModifier(m: DuelModifier) = _ui.update { it.copy(modifier = m) }
     fun setSound(on: Boolean) { prefs.soundOn = on; _ui.update { it.copy(soundOn = on) } }

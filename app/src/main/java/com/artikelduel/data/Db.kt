@@ -94,6 +94,7 @@ data class EquippedCharacterEntity(@PrimaryKey val slot: Int = 0, val characterI
 
 @Dao interface JourneyDao {
     @Query("SELECT * FROM journey_progress") fun observe(): Flow<List<JourneyProgressEntity>>
+    @Query("SELECT * FROM journey_progress") suspend fun all(): List<JourneyProgressEntity>
     @Query("SELECT * FROM journey_progress WHERE nodeId = :id") suspend fun find(id: String): JourneyProgressEntity?
     @Upsert suspend fun upsert(e: JourneyProgressEntity)
 }

@@ -34,6 +34,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.res.imageResource
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
@@ -220,19 +228,23 @@ private fun PathSegments(x: Float, belowMid: Float?, aboveMid: Float?, litBelow:
         fun seg(path: Path, lit: Boolean) {
             fun layer(color: Color, widthDp: Float) =
                 drawPath(path, color, style = Stroke(width = widthDp.dp.toPx(), cap = StrokeCap.Round))
+            // Soft halo: many thin, faint strokes of shrinking width pile up into a smooth round falloff
+            // (few wide strokes looked like flat bands). A cleared road is hotter and a little wider.
+            val steps = 9
+            val outer = if (lit) 30f else 23f
+            val inner = if (lit) 12f else 8f
+            val haloAlpha = if (lit) 0.10f else 0.075f
+            for (k in 0 until steps) {
+                val t = k / (steps - 1f)
+                layer(Color(0xFFFF9A2E).copy(alpha = haloAlpha), outer + (inner - outer) * t)
+            }
             if (lit) {
-                layer(Color(0xFFFF8A1E).copy(alpha = 0.16f), 44f)
-                layer(Color(0xFFFF9A2E).copy(alpha = 0.26f), 34f)
-                layer(Color(0xFFFFA830).copy(alpha = 0.42f), 24f)
-                layer(Color(0xFFFFB84A), 12f)
-                layer(Color(0xFFFFE2A8), 7f)
-                layer(Color.White.copy(alpha = 0.95f), 3f)
+                layer(Color(0xFFFFB84A), 8f)
+                layer(Color(0xFFFFE2A8), 4.5f)
+                layer(Color.White.copy(alpha = 0.95f), 2f)
             } else {
-                layer(Color(0xFFFF8A1E).copy(alpha = 0.10f), 34f)
-                layer(Color(0xFFFF9A2E).copy(alpha = 0.20f), 25f)
-                layer(Color(0xFFFFA02E).copy(alpha = 0.36f), 17f)
-                layer(Color(0xFFF59E3D), 8f)
-                layer(Color(0xFFFFCB78), 3.5f)
+                layer(Color(0xFFF59E3D), 6f)
+                layer(Color(0xFFFFCB78), 2.5f)
             }
         }
         if (belowMid != null) {
@@ -286,7 +298,13 @@ private fun StageNode(st: JourneyNodeState, size: Dp, onClick: () -> Unit) {
         else -> R.drawable.jm_node_gold
     }
     Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+        val current = st.isCurrent && st.unlocked && !done
         NodeShadow(size, if (st.isCurrent && st.unlocked) ShadowKind.Current else if (done) ShadowKind.Done else ShadowKind.Locked)
+        if (current) {
+            // active stage: empty glowing frame (no number / icon), pulsing, with a slowly rotating ring around it
+            CurrentNodeFx(size)
+            Box(Modifier.fillMaxSize().clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onClick))
+        } else {
         if (st.isCurrent && st.unlocked) {                              // pulsing halo on the active node
             Image(painterResource(R.drawable.jm_ring_glow), null,
                 Modifier.requiredSize(size * 2.0f).graphicsLayer { scaleX = pulse; scaleY = pulse; alpha = 1.4f - pulse },
@@ -318,6 +336,37 @@ private fun StageNode(st: JourneyNodeState, size: Dp, onClick: () -> Unit) {
                         fontFamily = FontFamily.Serif)
                 }
             }
+        }
+        }
+    }
+}
+
+/**
+ * The frame of the current stage: Current_Node_Frame (black background turned transparent) drawn with BlendMode.Screen,
+ * so it brightens whatever is behind it, plus the glow ring rotating around it. Alpha + scale pulse breathe the glow.
+ * Everything is animated inside the draw scope (no graphicsLayer alpha) so the blend keeps seeing the map behind it.
+ */
+@Composable
+private fun CurrentNodeFx(size: Dp) {
+    val frame = ImageBitmap.imageResource(R.drawable.jm_current_frame)
+    val ring = ImageBitmap.imageResource(R.drawable.jm_current_ring)
+    val t = rememberInfiniteTransition(label = "currentFx")
+    val spin by t.animateFloat(0f, 360f, infiniteRepeatable(tween(9000, easing = LinearEasing)), label = "spin")
+    val breathe by t.animateFloat(0f, 1f, infiniteRepeatable(tween(1300, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "breathe")
+    Canvas(Modifier.requiredSize(size * 2.2f)) {
+        val c = center
+        val s = size.toPx()                                        // node size in px (param), not the canvas size
+        fun dst(d: Float) = IntSize(d.toInt(), d.toInt())
+        fun off(d: Float) = IntOffset((c.x - d / 2f).toInt(), (c.y - d / 2f).toInt())
+        // frame: its ring is ~70% of the artwork, so draw it ~1.43x the node size
+        val fd = s * 1.43f * (1f + 0.05f * breathe)
+        drawImage(frame, dstOffset = off(fd), dstSize = dst(fd), alpha = 0.80f + 0.20f * breathe,
+            blendMode = BlendMode.Screen, filterQuality = FilterQuality.Medium)
+        // ring: ~80% of its artwork, slightly outside the frame, rotating
+        val rd = s * 1.48f * (1.02f + 0.05f * (1f - breathe))
+        rotate(spin, pivot = c) {
+            drawImage(ring, dstOffset = off(rd), dstSize = dst(rd), alpha = 0.95f - 0.25f * breathe,
+                blendMode = BlendMode.Screen, filterQuality = FilterQuality.Medium)
         }
     }
 }

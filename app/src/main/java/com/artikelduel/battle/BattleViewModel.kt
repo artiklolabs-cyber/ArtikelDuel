@@ -152,7 +152,10 @@ class BattleViewModel(
             val level = progress.levelOf(hero.id) ?: 1
             _ui.update { it.copy(player = hero, playerLevel = level, categoryMeta = repo.categoryMeta()) }
 
-            val deck = repo.buildDeck(cfg)
+            // Lobby duels (no Journey node / event) may only use words the Journey Map has unlocked.
+            val allowed = if (cfg.journeyNodeId == null && cfg.eventId == null && !cfg.modifier.weaknessOnly)
+                journey.unlockedPairs().takeIf { it.isNotEmpty() } else null
+            val deck = repo.buildDeck(cfg, allowed)
             if (deck.isEmpty()) {
                 _ui.update { it.copy(loading = false, error = "No cards match these filters.") }
                 return@launch

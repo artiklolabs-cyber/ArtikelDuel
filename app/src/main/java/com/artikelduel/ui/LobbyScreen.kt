@@ -106,14 +106,20 @@ fun LobbyScreen(
 
                 SectionHeader(R.drawable.lb_cat, "CATEGORY")
                 ChipRow(
-                    listOf<String?>(null) + ui.categories, ui.category, { it ?: "All" },
+                    listOf<String?>(null) + ui.categories.sortedBy { if (ui.isCategoryLocked(it)) 1 else 0 },   // unlocked first
+                    ui.category, { it ?: "All" },
                     onSelect = { c -> lockedNote = null; vm.setCategory(c) },
                     isLocked = { c -> c != null && ui.isCategoryLocked(c) },
                     onLockedClick = { c -> lockedNote = "\"$c\" is locked. Reach it on the Journey Map to unlock it." },
                 )
                 lockedNote?.let { Hint(it) }
                 SectionHeader(R.drawable.lb_level, "LEVEL")
-                ChipRow(listOf<String?>(null) + ui.levels, ui.level, { it ?: "Mixed" }, vm::setLevel)
+                ChipRow(
+                    listOf<String?>(null) + ui.levels, ui.level, { it ?: "Mixed" },
+                    onSelect = { l -> lockedNote = null; vm.setLevel(l) },
+                    isLocked = { l -> l != null && ui.isLevelLocked(l) },
+                    onLockedClick = { l -> lockedNote = "Level $l isn't unlocked for this category yet. Reach it on the Journey Map." },
+                )
                 SectionHeader(R.drawable.lb_opp, "OPPONENT")
                 ChipRow(Enemy.all, ui.enemy, { if (it.isBoss) "👑 ${it.name}" else it.name }, vm::setEnemy)
                 Hint("HP ${ui.enemy.maxHp} • Shield ${ui.enemy.maxShield} • Attack ${ui.enemy.attack}")
@@ -225,25 +231,23 @@ private fun EntryBanner(bg: Int, icon: Int, title: String, subtitle: String, onC
 @Composable
 private fun MissionsBanner(claimable: Int, tickets: Int, onClick: () -> Unit) {
     val shape = RoundedCornerShape(14.dp)
-    Box(Modifier.fillMaxWidth().height(96.dp).clip(shape)
+    Box(Modifier.fillMaxWidth().height(110.dp).clip(shape)
         .border(2.dp, Brush.verticalGradient(listOf(Color(0xFFFFC857), Color(0xFFB8631A))), shape)
         .clickable(role = Role.Button, onClick = onClick)) {
-        Image(painterResource(R.drawable.lb_banner_heroes), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 0.62f), Color.Black.copy(alpha = 0.15f)))))
-        Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Image(painterResource(R.drawable.ic_event_ticket), null, Modifier.width(84.dp), contentScale = ContentScale.Fit)
-            Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                Text("Missions", fontSize = 26.sp, fontWeight = FontWeight.Bold, fontFamily = Serif, color = Gold, style = TextShadow, maxLines = 1)
+        Image(painterResource(R.drawable.lb_banner_missions), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        Row(Modifier.fillMaxSize().padding(start = 16.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.fillMaxWidth(0.52f)) {      // the banner art is dark on the left: text lives there
+                Text("Missions", fontSize = 28.sp, fontWeight = FontWeight.Bold, fontFamily = Serif, color = Gold, style = TextShadow, maxLines = 1)
                 Text(
                     if (claimable > 0) "$claimable reward${if (claimable > 1) "s" else ""} ready to claim" else "Daily & weekly rewards · $tickets ticket${if (tickets == 1) "" else "s"}",
                     fontSize = 14.sp, fontFamily = Serif, color = Cream, style = TextShadow, maxLines = 2, lineHeight = 17.sp,
                 )
             }
+            Spacer(Modifier.weight(1f))
             if (claimable > 0) {
                 Text("$claimable", fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = Ink,
-                    modifier = Modifier.padding(end = 6.dp).clip(RoundedCornerShape(50)).background(Color(0xFF6FCF7F)).padding(horizontal = 9.dp, vertical = 3.dp))
+                    modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0xFF6FCF7F)).padding(horizontal = 9.dp, vertical = 3.dp))
             }
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Gold, modifier = Modifier.size(32.dp))
         }
     }
 }
