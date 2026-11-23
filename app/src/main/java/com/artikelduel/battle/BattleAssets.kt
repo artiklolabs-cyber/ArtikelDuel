@@ -65,6 +65,8 @@ data class EnemyAsset(
     val accent: Color,
     val isBoss: Boolean,
     val scale: Float = if (isBoss) 1.12f else 1f,
+    /** Horizontal nudge of the whole sprite as a fraction of screen width (+ = right). Keeps wide poses out of the center card. */
+    val shiftXFrac: Float = 0f,
 ) {
     companion object {
         val Placeholder = EnemyAsset("placeholder", "Enemy", CharacterSpriteSet(), Color(0xFFFF6B63), isBoss = false)
@@ -114,12 +116,15 @@ class SpriteCatalog(private val resolver: SpriteResolver) {
         "plural_swarm_mage" to 0xFFB57CFF, "praeposition_raider" to 0xFF9B6BFF,
         "der_imperativ_titan" to 0xFFFF4B3A, "die_satzbau_koenigin" to 0xFFE8365D, "das_neutral_orakel" to 0xFFFFB400,
     )
+    /** Per-enemy sideways nudge (fraction of screen width, + = right). Raider's scythes were reaching into the card. */
+    private val enemyShiftX = mapOf("praeposition_raider" to 0.08f)
     private val enemyCache = HashMap<String, EnemyAsset>()
 
     fun enemy(enemy: Enemy): EnemyAsset = enemyCache.getOrPut(enemy.id) {
         val prefix = (if (enemy.isBoss) "boss_" else "enemy_") + enemy.id
         EnemyAsset(enemy.id, enemy.name, resolver.set(prefix),
-            Color(enemyAccent[enemy.id] ?: 0xFFFF6B63), enemy.isBoss)
+            Color(enemyAccent[enemy.id] ?: 0xFFFF6B63), enemy.isBoss,
+            shiftXFrac = enemyShiftX[enemy.id] ?: 0f)
     }
 
     private fun hero(id: String, name: String, accent: Long) =

@@ -4,8 +4,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.artikelduel.battle.BattlePrefs
 import com.artikelduel.data.DuelRepository
+import com.artikelduel.data.JourneyRepository
 import com.artikelduel.data.PlayerStatsEntity
 import com.artikelduel.domain.*
+import com.artikelduel.missions.MissionRepository
+import com.artikelduel.pvp.PvpArenaState
+import com.artikelduel.pvp.PvpSchedule
+import com.artikelduel.pvp.WeekendPvpGateway
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -23,12 +28,24 @@ data class LobbyUiState(
     val eventTitle: String? = null,
     val soundOn: Boolean = true,            // lobby settings: battle sound + haptics
     val autoRead: Boolean = false,          // lobby settings: speak every new card
-)
+    val unlockedCategories: Set<String>? = null,   // categories opened on the Journey Map; null = not known yet (nothing is locked)
+    val eventTickets: Int = 0,              // Weekend PvP tickets (mission rewards)
+    val claimableMissions: Int = 0,         // finished, unclaimed Daily / Weekly missions
+    val pvpState: PvpArenaState = PvpArenaState.ComingSoon,
+    val pvpSchedule: PvpSchedule = PvpSchedule(),
+    val pvpEntryCost: Int = 1,
+) {
+    /** A category is locked until the Journey Map has opened at least one of its stages. */
+    fun isCategoryLocked(category: String): Boolean = unlockedCategories?.let { category !in it } ?: false
+}
 
 class LobbyViewModel(
     private val repo: DuelRepository,
     private val request: DuelLaunchRequest? = null,
     private val prefs: BattlePrefs,
+    private val journey: JourneyRepository? = null,        // unlock state of the categories (Journey Map)
+    private val missions: MissionRepository? = null,       // Event Tickets + claimable mission badge
+    private val pvp: WeekendPvpGateway? = null,            // Weekend PvP card (placeholder gateway for now)
 ) : ViewModel() {
 
     // Event/deep-link preselections are applied synchronously so the first frame is already correct.
@@ -48,9 +65,27 @@ class LobbyViewModel(
         viewModelScope.launch { _ui.update { it.copy(categories = repo.categories(), levels = repo.levels()) } }
         repo.weaknessCount.onEach { c -> _ui.update { it.copy(weaknessCount = c) } }.launchIn(viewModelScope)
         repo.playerStats.onEach { s -> _ui.update { it.copy(stats = s) } }.launchIn(viewModelScope)
+        journey?.nodes?.onEach { nodes ->
+            // a category is open when any of its Journey stages is unlocked; an empty map (still loading) locks nothing
+            val open = if (nodes.isEmpty()) null else nodes.filter { it.unlocked }.mapNotNull { it.node.category }.toSet()
+            _ui.update { it.copy(unlockedCategories = open) }
+        }?.launchIn(viewModelScope)
+        missions?.let { m ->
+            m.wallet.onEach { w -> _ui.update { it.copy(eventTickets = w.eventTickets) } }.launchIn(viewModelScope)
+            m.missions.onEach { list -> _ui.update { it.copy(claimableMissions = list.count { x -> x.isClaimable }) } }.launchIn(viewModelScope)
+            viewModelScope.launch { m.ensureCurrent() }
+        }
+        pvp?.let { g ->
+            _ui.update { it.copy(pvpSchedule = g.schedule, pvpEntryCost = g.entryCostTickets) }
+            g.arenaState.onEach { st -> _ui.update { it.copy(pvpState = st) } }.launchIn(viewModelScope)
+        }
     }
 
-    fun setCategory(c: String?) = _ui.update { it.copy(category = c) }
+    /** Locked categories (not yet reached on the Journey Map) cannot be selected. */
+    fun setCategory(c: String?) {
+        if (c != null && _ui.value.isCategoryLocked(c)) return
+        _ui.update { it.copy(category = c) }
+    }
     fun setLevel(l: String?) = _ui.update { it.copy(level = l) }
     fun setEnemy(e: Enemy) = _ui.update { it.copy(enemy = e) }
     fun setModifier(m: DuelModifier) = _ui.update { it.copy(modifier = m) }

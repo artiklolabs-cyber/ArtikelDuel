@@ -8,6 +8,7 @@ import com.artikelduel.data.JourneyRepository
 import com.artikelduel.domain.*
 import com.artikelduel.feedback.BattleCue
 import com.artikelduel.feedback.SpeechController
+import com.artikelduel.missions.MissionTracker
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
@@ -37,6 +38,7 @@ class BattleViewModel(
     private val speech: SpeechController,
     private val prefs: BattlePrefs,
     private val onFinished: (DuelResult) -> Unit = {},      // host hook: award event rewards, missions, analytics...
+    private val missions: MissionTracker? = null,           // Daily / Weekly mission progress (battles, journey, weakness practice)
 ) : ViewModel() {
 
     private var config = startConfig
@@ -210,7 +212,9 @@ class BattleViewModel(
             if (r.journeyNodeId != null) {                                  // Journey stage: stars, bonus coins, unlock
                 val reward = journey.complete(r)
                 _ui.update { it.copy(journeyReward = reward) }
+                if (reward != null && reward.stars > 0) missions?.onJourneyStageCompleted(reward.stars)
             }
+            missions?.onBattleFinished(r)                                   // battles completed / won / best score
             onFinished(r)                                                   // host hook
         }
     }
@@ -243,6 +247,8 @@ class BattleViewModel(
             )
         }
         delay(BattleTiming.LUNGE_MS)
+
+        missions?.onCorrectAnswer(ev.combo)                             // mission hook: correct answer + combo reached
 
         val enemyDown = after.enemyHp <= 0
         val floats = buildList {

@@ -34,11 +34,18 @@ import com.artikelduel.data.JourneyRepository
 import com.artikelduel.data.MIGRATION_1_2
 import com.artikelduel.data.MIGRATION_2_3
 import com.artikelduel.data.MIGRATION_3_4
+import com.artikelduel.data.MIGRATION_4_5
 import com.artikelduel.data.SheetSyncRepository
 import com.artikelduel.domain.*
 import com.artikelduel.feedback.SpeechHelper
 import com.artikelduel.journey.JourneyMapScreen
 import com.artikelduel.journey.JourneyMapViewModel
+import com.artikelduel.missions.MissionRepository
+import com.artikelduel.missions.MissionTracker
+import com.artikelduel.missions.MissionsScreen
+import com.artikelduel.missions.MissionsViewModel
+import com.artikelduel.pvp.FirebasePvpPlaceholder
+import com.artikelduel.pvp.WeekendPvpGateway
 import com.artikelduel.shop.CharacterShopScreen
 import com.artikelduel.shop.CharacterShopViewModel
 import com.artikelduel.ui.DuelColors
@@ -62,7 +69,7 @@ import java.util.Locale
 class DuelModule(context: Context, pack: ContentPack? = null) {
     private val appContext = context.applicationContext
     private val db = Room.databaseBuilder(appContext, DuelDatabase::class.java, "artikel_duel.db")
-        .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+        .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
         .build()
     val sync = SheetSyncRepository(appContext, db)
     val repository = DuelRepository(db, pack ?: GermanNounPack(db.nounDao(), sync::ensureSeeded))
@@ -72,13 +79,26 @@ class DuelModule(context: Context, pack: ContentPack? = null) {
     private val catalog = SpriteCatalog(SpriteResolver(appContext))
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    /** Daily / Weekly missions, coins + Event Tickets (Room). [missions] is the gameplay hook used by the battle. */
+    val missionRepository = MissionRepository(db)
+    val missions = MissionTracker(missionRepository, scope)
+
+    /** Weekend PvP seam: swap [FirebasePvpPlaceholder] for the real Firebase gateway in the PvP step. */
+    val pvp: WeekendPvpGateway = FirebasePvpPlaceholder()
+
     init {
         // On launch: seed from the bundled CSV if needed, then refresh from the sheet in the background (throttled).
         scope.launch { sync.autoSync() }
+        scope.launch { missionRepository.ensureCurrent() }          // create / roll over missions
     }
 
     fun lobbyFactory(request: DuelLaunchRequest? = null) =
-        viewModelFactory { initializer { LobbyViewModel(repository, request, battlePrefs) } }
+        viewModelFactory {
+            initializer { LobbyViewModel(repository, request, battlePrefs, journey = journey, missions = missionRepository, pvp = pvp) }
+        }
+
+    fun missionsFactory() =
+        viewModelFactory { initializer { MissionsViewModel(missionRepository, pvp) } }
 
     fun shopFactory() =
         viewModelFactory { initializer { CharacterShopViewModel(repository, characters, catalog) } }
@@ -94,6 +114,7 @@ class DuelModule(context: Context, pack: ContentPack? = null) {
                     SpeechHelper(appContext, Locale.forLanguageTag(repository.pack.speechLocale)),
                     battlePrefs,
                     onFinished,
+                    missions,
                 )
             }
         }
@@ -105,6 +126,7 @@ object DuelEventRoute {
     const val PATTERN = "$BASE?modifier={modifier}&category={category}&level={level}&auto={auto}&event={event}&title={title}"
     const val SHOP = "$BASE/shop"
     const val JOURNEY = "$BASE/journey"
+    const val MISSIONS = "$BASE/missions"
     const val BATTLE_PATTERN = "$BASE/battle?enemy={enemy}&modifier={modifier}&category={category}&level={level}&event={event}&character={character}" +
         "&journey={journey}&ehp={ehp}&esh={esh}&eatk={eatk}&erew={erew}&mindeck={mindeck}&part={part}&parts={parts}"
     private val lobbyArgs = listOf("modifier", "category", "level", "auto", "event", "title")
@@ -161,6 +183,7 @@ fun NavGraphBuilder.duelEventGraph(
                         ui, vm, onStart = { cfg -> nav.navigate(DuelEventRoute.battle(cfg)) }, onExit = onExit,
                         onOpenShop = { nav.navigate(DuelEventRoute.SHOP) },
                         onOpenJourney = { nav.navigate(DuelEventRoute.JOURNEY) },
+                        onOpenMissions = { nav.navigate(DuelEventRoute.MISSIONS) },
                     )
                 }
             }
@@ -177,6 +200,18 @@ fun NavGraphBuilder.duelEventGraph(
                         ui, vm, onStart = { cfg -> nav.navigate(DuelEventRoute.battle(cfg)) },
                         onBack = { nav.popBackStack() },
                     )
+                }
+            }
+        }
+    }
+
+    composable(DuelEventRoute.MISSIONS) {
+        val vm: MissionsViewModel = viewModel(factory = module.missionsFactory())
+        val ui by vm.ui.collectAsStateWithLifecycle()
+        DuelTheme {
+            Surface(Modifier.fillMaxSize(), color = DuelColors.Bg, contentColor = DuelColors.Text) {
+                androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().systemBarsPadding()) {
+                    MissionsScreen(ui, vm, onBack = { nav.popBackStack() })
                 }
             }
         }

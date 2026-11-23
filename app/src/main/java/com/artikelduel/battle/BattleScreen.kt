@@ -90,7 +90,7 @@ private fun BattleArena(ui: BattleUiState, vm: BattleViewModel, onLeaveRequest: 
         val cW = cH * SpriteMetrics.ASPECT
         val groundY = with(density) { arena.y(ArenaMetrics.RING_L.y).toDp() }        // fighters stand on the painted rune rings
         val playerFootX = with(density) { arena.x(ArenaMetrics.RING_L.x).toDp() }
-        val enemyFootX = with(density) { arena.x(ArenaMetrics.RING_R.x).toDp() }
+        val enemyFootX = with(density) { arena.x(ArenaMetrics.RING_R.x).toDp() } + w * ui.enemyAsset.shiftXFrac   // per-enemy nudge
         val eScale = ui.enemyAsset.scale                         // bosses are drawn larger
         val ecH = cH * eScale
         val ecW = cW * eScale

@@ -14,6 +14,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.TrackChanges
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
@@ -54,6 +55,7 @@ import com.artikelduel.R
 import com.artikelduel.domain.DuelConfig
 import com.artikelduel.domain.DuelModifier
 import com.artikelduel.domain.Enemy
+import com.artikelduel.missions.WeekendPvpCard
 import com.artikelduel.ui.DuelColors as C
 
 private val Gold = Color(0xFFF2B35E)
@@ -72,8 +74,10 @@ fun LobbyScreen(
     ui: LobbyUiState, vm: LobbyViewModel, onStart: (DuelConfig) -> Unit, onExit: () -> Unit,
     onOpenShop: () -> Unit = {},
     onOpenJourney: () -> Unit = {},
+    onOpenMissions: () -> Unit = {},
 ) {
     var showSettings by remember { mutableStateOf(false) }
+    var lockedNote by remember { mutableStateOf<String?>(null) }       // shown when a locked category chip is tapped
 
     Box(Modifier.fillMaxSize()) {
         LobbyBackground()
@@ -97,8 +101,17 @@ fun LobbyScreen(
                 EntryBanner(R.drawable.lb_banner_heroes, R.drawable.lb_heroes, "Heroes",
                     "Unlock & level up characters (Lv. 1-5)", onOpenShop)
 
+                MissionsBanner(ui.claimableMissions, ui.eventTickets, onOpenMissions)
+                WeekendPvpCard(ui.eventTickets, ui.pvpEntryCost, ui.pvpSchedule, ui.pvpState, System.currentTimeMillis())
+
                 SectionHeader(R.drawable.lb_cat, "CATEGORY")
-                ChipRow(listOf<String?>(null) + ui.categories, ui.category, { it ?: "All" }, vm::setCategory)
+                ChipRow(
+                    listOf<String?>(null) + ui.categories, ui.category, { it ?: "All" },
+                    onSelect = { c -> lockedNote = null; vm.setCategory(c) },
+                    isLocked = { c -> c != null && ui.isCategoryLocked(c) },
+                    onLockedClick = { c -> lockedNote = "\"$c\" is locked. Reach it on the Journey Map to unlock it." },
+                )
+                lockedNote?.let { Hint(it) }
                 SectionHeader(R.drawable.lb_level, "LEVEL")
                 ChipRow(listOf<String?>(null) + ui.levels, ui.level, { it ?: "Mixed" }, vm::setLevel)
                 SectionHeader(R.drawable.lb_opp, "OPPONENT")
@@ -208,6 +221,33 @@ private fun EntryBanner(bg: Int, icon: Int, title: String, subtitle: String, onC
     }
 }
 
+/** Lobby entry to Missions & Tickets: badge with the number of rewards ready to claim + the Event Ticket balance. */
+@Composable
+private fun MissionsBanner(claimable: Int, tickets: Int, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(14.dp)
+    Box(Modifier.fillMaxWidth().height(96.dp).clip(shape)
+        .border(2.dp, Brush.verticalGradient(listOf(Color(0xFFFFC857), Color(0xFFB8631A))), shape)
+        .clickable(role = Role.Button, onClick = onClick)) {
+        Image(painterResource(R.drawable.lb_banner_heroes), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 0.62f), Color.Black.copy(alpha = 0.15f)))))
+        Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Image(painterResource(R.drawable.ic_event_ticket), null, Modifier.width(84.dp), contentScale = ContentScale.Fit)
+            Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                Text("Missions", fontSize = 26.sp, fontWeight = FontWeight.Bold, fontFamily = Serif, color = Gold, style = TextShadow, maxLines = 1)
+                Text(
+                    if (claimable > 0) "$claimable reward${if (claimable > 1) "s" else ""} ready to claim" else "Daily & weekly rewards · $tickets ticket${if (tickets == 1) "" else "s"}",
+                    fontSize = 14.sp, fontFamily = Serif, color = Cream, style = TextShadow, maxLines = 2, lineHeight = 17.sp,
+                )
+            }
+            if (claimable > 0) {
+                Text("$claimable", fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = Ink,
+                    modifier = Modifier.padding(end = 6.dp).clip(RoundedCornerShape(50)).background(Color(0xFF6FCF7F)).padding(horizontal = 9.dp, vertical = 3.dp))
+            }
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Gold, modifier = Modifier.size(32.dp))
+        }
+    }
+}
+
 @Composable
 private fun EventTag(text: String) {
     Text(text, color = C.Amber, fontSize = 12.sp, fontWeight = FontWeight.Bold,
@@ -233,27 +273,38 @@ private fun SectionHeader(icon: Int, title: String) {
 }
 
 @Composable
-private fun <T> ChipRow(items: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) {
+private fun <T> ChipRow(
+    items: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit,
+    isLocked: (T) -> Boolean = { false }, onLockedClick: (T) -> Unit = {},
+) {
     // single scrollable line = compact vertical rhythm, no wrapping chip walls
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        items.forEach { item -> Chip(label(item), item == selected) { onSelect(item) } }
+        items.forEach { item ->
+            val locked = isLocked(item)
+            Chip(label(item), item == selected && !locked, locked) { if (locked) onLockedClick(item) else onSelect(item) }
+        }
     }
 }
 
 @Composable
-private fun Chip(text: String, selected: Boolean, onClick: () -> Unit) {
+private fun Chip(text: String, selected: Boolean, locked: Boolean = false, onClick: () -> Unit) {
     val shape = RoundedCornerShape(50)
-    Box(
+    Row(
         Modifier.height(44.dp)
             .then(if (selected) Modifier.shadow(10.dp, shape, ambientColor = C.Amber, spotColor = C.Amber) else Modifier)
             .clip(shape)
-            .background(if (selected) Color(0xFF2B1A0A) else Color(0xFF211710).copy(alpha = 0.92f))
-            .border(if (selected) 2.dp else 1.dp, if (selected) C.Amber else Brown, shape)
+            .background(if (selected) Color(0xFF2B1A0A) else Color(0xFF211710).copy(alpha = if (locked) 0.6f else 0.92f))
+            .border(if (selected) 2.dp else 1.dp, if (selected) C.Amber else Brown.copy(alpha = if (locked) 0.6f else 1f), shape)
             .selectable(selected, role = Role.RadioButton, onClick = onClick)
             .padding(horizontal = 18.dp),
-        contentAlignment = Alignment.Center,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(text, fontSize = 17.sp, fontFamily = Serif, color = if (selected) Gold else Cream,
+        if (locked) {
+            Icon(Icons.Filled.Lock, "Locked", tint = Cream.copy(alpha = 0.55f), modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+        }
+        Text(text, fontSize = 17.sp, fontFamily = Serif,
+            color = when { selected -> Gold; locked -> Cream.copy(alpha = 0.45f); else -> Cream },
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
     }
 }

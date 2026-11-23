@@ -28,11 +28,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -84,7 +87,6 @@ private fun cleared(items: List<MapItem>, k: Int): Boolean = when (val entry = i
 @Composable
 fun JourneyMapScreen(ui: JourneyUiState, vm: JourneyMapViewModel, onStart: (DuelConfig) -> Unit, onBack: () -> Unit) {
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> if (uri != null) vm.import(uri) }
-    var menu by remember { mutableStateOf(false) }
 
     Box(Modifier.fillMaxSize()) {
         JourneyBackground()
@@ -102,18 +104,7 @@ fun JourneyMapScreen(ui: JourneyUiState, vm: JourneyMapViewModel, onStart: (Duel
                 IconButton({ vm.refresh() }, enabled = ui.sync.state != SyncState.Syncing) {
                     Icon(Icons.Filled.Refresh, "Refresh words", tint = C.Text)
                 }
-                Box {
-                    IconButton({ menu = true }) { Icon(Icons.Filled.MoreVert, "More", tint = C.Text) }
-                    DropdownMenu(menu, { menu = false }) {
-                        DropdownMenuItem(
-                            text = { Text("Import CSV file…", color = C.Text) },
-                            leadingIcon = { Icon(Icons.Filled.FolderOpen, null, tint = C.Amber) },
-                            onClick = { menu = false; picker.launch("*/*") },
-                        )
-                    }
-                }
             }
-            SyncPill(ui.sync, Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
 
             // ── map ──
             if (!ui.loaded) {
@@ -220,16 +211,29 @@ private fun MapRow(items: List<MapItem>, k: Int, vm: JourneyMapViewModel) {
 /** The two half-segments of the winding path that belong to this row; neighbours meet at the shared midpoint. */
 @Composable
 private fun PathSegments(x: Float, belowMid: Float?, aboveMid: Float?, litBelow: Boolean, litAbove: Boolean) {
-    Canvas(Modifier.fillMaxSize()) {
+    Canvas(Modifier.fillMaxSize().clipToBounds()) {       // clipped to the row: the wide glow never tints neighbouring nodes
         val w = size.width
         val h = size.height
         val cy = h / 2f
-        fun seg(path: Path, lit: Boolean) {                              // glowing amber road: brighter where cleared
-            drawPath(path, Color.Black.copy(alpha = 0.40f), style = Stroke(width = 12.dp.toPx(), cap = StrokeCap.Round))
-            drawPath(path, C.Amber.copy(alpha = if (lit) 0.24f else 0.10f), style = Stroke(width = 18.dp.toPx(), cap = StrokeCap.Round))
-            drawPath(path, if (lit) Color(0xFFFFA630) else Color(0xFFB8631A).copy(alpha = 0.80f),
-                style = Stroke(width = (if (lit) 6.dp else 4.dp).toPx(), cap = StrokeCap.Round))
-            if (lit) drawPath(path, Color(0xFFFFE2A8), style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round))
+        // Glowing amber road, built from stacked strokes (wide + faint -> thin + hot). Every road glows;
+        // a CLEARED road ([lit]) is wider and hotter than one still ahead of the player.
+        fun seg(path: Path, lit: Boolean) {
+            fun layer(color: Color, widthDp: Float) =
+                drawPath(path, color, style = Stroke(width = widthDp.dp.toPx(), cap = StrokeCap.Round))
+            if (lit) {
+                layer(Color(0xFFFF8A1E).copy(alpha = 0.16f), 44f)
+                layer(Color(0xFFFF9A2E).copy(alpha = 0.26f), 34f)
+                layer(Color(0xFFFFA830).copy(alpha = 0.42f), 24f)
+                layer(Color(0xFFFFB84A), 12f)
+                layer(Color(0xFFFFE2A8), 7f)
+                layer(Color.White.copy(alpha = 0.95f), 3f)
+            } else {
+                layer(Color(0xFFFF8A1E).copy(alpha = 0.10f), 34f)
+                layer(Color(0xFFFF9A2E).copy(alpha = 0.20f), 25f)
+                layer(Color(0xFFFFA02E).copy(alpha = 0.36f), 17f)
+                layer(Color(0xFFF59E3D), 8f)
+                layer(Color(0xFFFFCB78), 3.5f)
+            }
         }
         if (belowMid != null) {
             val p = Path().apply {
@@ -282,6 +286,7 @@ private fun StageNode(st: JourneyNodeState, size: Dp, onClick: () -> Unit) {
         else -> R.drawable.jm_node_gold
     }
     Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+        NodeShadow(size, if (st.isCurrent && st.unlocked) ShadowKind.Current else if (done) ShadowKind.Done else ShadowKind.Locked)
         if (st.isCurrent && st.unlocked) {                              // pulsing halo on the active node
             Image(painterResource(R.drawable.jm_ring_glow), null,
                 Modifier.requiredSize(size * 2.0f).graphicsLayer { scaleX = pulse; scaleY = pulse; alpha = 1.4f - pulse },
@@ -297,9 +302,15 @@ private fun StageNode(st: JourneyNodeState, size: Dp, onClick: () -> Unit) {
                     if (!n.isBoss) Text("${n.stageNumber}", color = Cream.copy(alpha = 0.85f), fontSize = 12.sp, fontWeight = FontWeight.Bold,
                         fontFamily = FontFamily.Serif)
                 }
+                n.isBoss && done -> {                                   // cleared boss: just a bigger crown
+                    Image(painterResource(R.drawable.jm_crown), "Boss", Modifier.size(size * 0.54f), contentScale = ContentScale.Fit)
+                }
                 n.isBoss -> {
                     Image(painterResource(R.drawable.jm_crown), "Boss", Modifier.size(size * 0.42f), contentScale = ContentScale.Fit)
                     Text("BOSS", color = Gold, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
+                }
+                done -> {                                               // cleared stage: only the icon, bigger and white (no number)
+                    Icon(CategoryStyle.icon(n.category.orEmpty(), n.iconKey), n.category, tint = Color.White, modifier = Modifier.size(size * 0.48f))
                 }
                 else -> {
                     Icon(CategoryStyle.icon(n.category.orEmpty(), n.iconKey), n.category, tint = NodeInk, modifier = Modifier.size(size * 0.30f))
@@ -307,6 +318,30 @@ private fun StageNode(st: JourneyNodeState, size: Dp, onClick: () -> Unit) {
                         fontFamily = FontFamily.Serif)
                 }
             }
+        }
+    }
+}
+
+private enum class ShadowKind { Locked, Current, Done }
+
+/**
+ * Ground shadow under a node frame: black for a locked / not-yet-cleared stage, a strong amber glow for the
+ * current stage, a softer amber glow for a cleared one. Drawn behind the frame, so only the lower rim shows.
+ */
+@Composable
+private fun NodeShadow(nodeSize: Dp, kind: ShadowKind) {
+    Canvas(Modifier.requiredSize(nodeSize * 2.4f)) {
+        val s = nodeSize.toPx()
+        val cx = this.size.width / 2f
+        val cy = this.size.height / 2f + s * 0.46f
+        val (color, radius, squash) = when (kind) {
+            ShadowKind.Locked -> Triple(Color.Black.copy(alpha = 0.85f), s * 0.66f, 0.34f)
+            ShadowKind.Current -> Triple(Color(0xFFFFA630).copy(alpha = 0.95f), s * 1.05f, 0.40f)
+            ShadowKind.Done -> Triple(Color(0xFFFF9A2E).copy(alpha = 0.40f), s * 0.74f, 0.34f)
+        }
+        scale(scaleX = 1f, scaleY = squash, pivot = Offset(cx, cy)) {
+            drawCircle(Brush.radialGradient(listOf(color, color.copy(alpha = color.alpha * 0.35f), Color.Transparent),
+                center = Offset(cx, cy), radius = radius), radius = radius, center = Offset(cx, cy))
         }
     }
 }

@@ -4,6 +4,8 @@ import androidx.room.*
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
+import com.artikelduel.missions.MissionDao
+import com.artikelduel.missions.MissionEntity
 
 /**
  * One noun from the sheet. [id] is a stable hash of level+word+article+category (see SheetImport), so weaknesses
@@ -58,6 +60,7 @@ data class PlayerStatsEntity(
     @PrimaryKey val id: Int = 0,
     val coins: Int = 0, val xp: Int = 0, val highScore: Int = 0,
     val duels: Int = 0, val bestCombo: Int = 0,
+    @ColumnInfo(defaultValue = "0") val eventTickets: Int = 0,      // Weekend PvP tickets (mission rewards)
 )
 
 /** One row per UNLOCKED hero (row present = unlocked). The starter hero is implicit, see CharacterRepository. */
@@ -131,8 +134,9 @@ data class EquippedCharacterEntity(@PrimaryKey val slot: Int = 0, val characterI
         NounEntity::class, WeaknessEntity::class, PlayerStatsEntity::class,
         CharacterProgressEntity::class, EquippedCharacterEntity::class,
         JourneyProgressEntity::class, SyncMetaEntity::class, CategoryMetaEntity::class,
+        MissionEntity::class,
     ],
-    version = 4, exportSchema = false,
+    version = 5, exportSchema = false,
 )
 abstract class DuelDatabase : RoomDatabase() {
     abstract fun nounDao(): NounDao
@@ -142,6 +146,7 @@ abstract class DuelDatabase : RoomDatabase() {
     abstract fun journeyDao(): JourneyDao
     abstract fun syncMetaDao(): SyncMetaDao
     abstract fun categoryMetaDao(): CategoryMetaDao
+    abstract fun missionDao(): MissionDao
 }
 
 /** v1 -> v2: adds hero progression. Existing coins / weaknesses / nouns are untouched. */
@@ -175,5 +180,16 @@ val MIGRATION_3_4 = object : Migration(3, 4) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("CREATE TABLE IF NOT EXISTS `category_meta` (`key` TEXT NOT NULL, `name` TEXT NOT NULL, `backgroundUrl` TEXT NOT NULL, `iconUrl` TEXT NOT NULL, `access` TEXT NOT NULL, `sortIdx` INTEGER NOT NULL, PRIMARY KEY(`key`))")
         db.execSQL("UPDATE `journey_progress` SET `nodeId` = `nodeId` || '_p1' WHERE `nodeId` NOT LIKE 'A1\\_%' ESCAPE '\\' AND `nodeId` NOT LIKE '%\\_boss' ESCAPE '\\'")
+    }
+}
+
+/**
+ * v4 -> v5: Daily / Weekly missions table and the Event Ticket balance (new column on player_stats, 0 for everyone).
+ * Coins, XP, heroes and journey stars are untouched.
+ */
+val MIGRATION_4_5 = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS `missions` (`id` TEXT NOT NULL, `type` TEXT NOT NULL, `kind` TEXT NOT NULL, `target` INTEGER NOT NULL, `progress` INTEGER NOT NULL, `rewardCoins` INTEGER NOT NULL, `rewardTickets` INTEGER NOT NULL, `claimed` INTEGER NOT NULL, `resetAt` INTEGER NOT NULL, PRIMARY KEY(`id`))")
+        db.execSQL("ALTER TABLE `player_stats` ADD COLUMN `eventTickets` INTEGER NOT NULL DEFAULT 0")
     }
 }
