@@ -123,7 +123,7 @@ fun LobbyScreen(
                     onLockedClick = { l -> lockedNote = "Level $l isn't unlocked for this category yet. Reach it on the Journey Map." },
                 )
                 SectionHeader(R.drawable.lb_opp, "OPPONENT")
-                ChipRow(Enemy.all, ui.enemy, { if (it.isBoss) "👑 ${it.name}" else it.name }, vm::setEnemy)
+                ChipRow(Enemy.all, ui.enemy, { it.name }, vm::setEnemy, leading = { if (it.isBoss) R.drawable.ic_boss_crown else null })
                 Hint("HP ${ui.enemy.maxHp} • Shield ${ui.enemy.maxShield} • Attack ${ui.enemy.attack}")
                 SectionHeader(R.drawable.lb_mode, "MODE")
                 ChipRow(DuelModifier.all, ui.modifier, { it.title }, vm::setModifier)
@@ -284,18 +284,19 @@ private fun SectionHeader(icon: Int, title: String) {
 private fun <T> ChipRow(
     items: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit,
     isLocked: (T) -> Boolean = { false }, onLockedClick: (T) -> Unit = {},
+    leading: (T) -> Int? = { null },          // optional drawable shown before the label (boss crown)
 ) {
     // single scrollable line = compact vertical rhythm, no wrapping chip walls
     Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 10.dp, horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         items.forEach { item ->
             val locked = isLocked(item)
-            Chip(label(item), item == selected && !locked, locked) { if (locked) onLockedClick(item) else onSelect(item) }
+            Chip(label(item), item == selected && !locked, locked, leading(item)) { if (locked) onLockedClick(item) else onSelect(item) }
         }
     }
 }
 
 @Composable
-private fun Chip(text: String, selected: Boolean, locked: Boolean = false, onClick: () -> Unit) {
+private fun Chip(text: String, selected: Boolean, locked: Boolean = false, leadingRes: Int? = null, onClick: () -> Unit) {
     val shape = RoundedCornerShape(50)
     Row(
         Modifier.height(44.dp)
@@ -312,6 +313,10 @@ private fun Chip(text: String, selected: Boolean, locked: Boolean = false, onCli
     ) {
         if (locked) {
             Icon(Icons.Filled.Lock, "Locked", tint = Cream.copy(alpha = 0.55f), modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
+        }
+        if (leadingRes != null) {
+            Image(painterResource(leadingRes), null, Modifier.size(26.dp), contentScale = ContentScale.Fit)
             Spacer(Modifier.width(6.dp))
         }
         Text(text, fontSize = 17.sp, fontFamily = Serif,
