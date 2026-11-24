@@ -168,15 +168,12 @@ private fun LobbyHeader(onSettings: () -> Unit, onStore: () -> Unit, onExit: () 
                 FadeLine(28.dp, reverse = true)
             }
         }
+        // Store sits to the LEFT of Settings; Settings + Close keep their original place on the right
+        Image(painterResource(R.drawable.ic_store), "Shop",
+            Modifier.padding(end = 12.dp).size(52.dp).clickable(role = Role.Button, onClick = onStore), contentScale = ContentScale.Fit)
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Image(painterResource(R.drawable.lb_gear), "Settings",
-                    Modifier.size(46.dp).clickable(role = Role.Button, onClick = onSettings), contentScale = ContentScale.Fit)
-                // Shop: right next to Settings
-                Icon(Icons.Filled.Storefront, "Shop", tint = Gold,
-                    modifier = Modifier.size(46.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f))
-                        .border(1.5.dp, Gold.copy(alpha = 0.8f), CircleShape).clickable(role = Role.Button, onClick = onStore).padding(9.dp))
-            }
+            Image(painterResource(R.drawable.lb_gear), "Settings",
+                Modifier.size(46.dp).clickable(role = Role.Button, onClick = onSettings), contentScale = ContentScale.Fit)
             Text("Close", fontSize = 16.sp, fontFamily = Serif, color = Cream, style = TextShadow,
                 modifier = Modifier.clickable(role = Role.Button, onClick = onExit).padding(horizontal = 6.dp, vertical = 4.dp))
         }

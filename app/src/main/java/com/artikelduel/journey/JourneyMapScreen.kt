@@ -448,7 +448,7 @@ private fun DiamondPill(count: Int) {
     Row(Modifier.clip(shape).background(Color.Black.copy(alpha = 0.55f)).border(1.dp, Color(0xFF3E7FA0), shape)
         .padding(start = 6.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-        Icon(Icons.Filled.Diamond, null, tint = Color(0xFF6FD3FF), modifier = Modifier.size(20.dp))
+        Image(painterResource(R.drawable.ic_diamond), null, Modifier.size(22.dp), contentScale = ContentScale.Fit)
         Text("$count", fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif, color = Cream, maxLines = 1)
     }
 }

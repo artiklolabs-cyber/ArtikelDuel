@@ -141,7 +141,7 @@ private fun ComboBadge(combo: Int, mult: Int) {
 private fun WordCard(ui: BattleUiState, vm: BattleViewModel, modifier: Modifier) {
     val card = ui.card
     val missed = ui.lastRoundCorrect == false
-    val showPanel = ui.hintOpen                              // the Hint button (plural) is the only thing that opens the panel
+    val showPanel = ui.meaningRevealed                       // Meaning Reveal is the hint: meaning + plural
     val shape = RoundedCornerShape(20.dp)
     val border by animateColorAsState(when (ui.lastRoundCorrect) {
         false -> C.Danger
@@ -206,24 +206,11 @@ private fun WordCard(ui: BattleUiState, vm: BattleViewModel, modifier: Modifier)
     }
 }
 
-/** Listen (German TTS) + Hint. Hint only reveals the PLURAL, and only when tapped. */
+/** Listen (German TTS) + the three ability chips. Meaning Reveal doubles as the hint: meaning (bn / en / both) + plural. */
 @Composable
 private fun ActionRow(ui: BattleUiState, vm: BattleViewModel) {
-    val card = ui.card
-    val hasPlural = card?.hints?.get("plural") != null
-    val showPanel = ui.hintOpen
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
         ListenPill(ui.speech, vm::listen)
-        when {
-            !ui.hintsEnabled -> ActionPill(Icons.Filled.Lock, "Hints off", C.Muted, enabled = false, minHeight = 36.dp) {}
-            !hasPlural -> ActionPill(Icons.Filled.Lightbulb, "No plural", C.Muted, enabled = false, minHeight = 36.dp) {}
-            else -> ActionPill(
-                if (showPanel) Icons.Filled.Check else Icons.Filled.Lightbulb,
-                if (showPanel) "Plural shown" else "Hint", C.Amber,
-                active = showPanel, enabled = ui.phase == BattlePhase.IDLE, minHeight = 36.dp,
-                onClick = vm::toggleHint)
-        }
-        // the three abilities sit right next to Hint (compact chips: icon + charges left)
         AbilityType.entries.forEach { t ->
             ui.ability(t)?.let { a ->
                 val active = when (t) {
@@ -231,7 +218,8 @@ private fun ActionRow(ui: BattleUiState, vm: BattleViewModel) {
                     AbilityType.DOUBLE_COMBO -> ui.doubleComboArmed
                     AbilityType.MEANING_REVEAL -> ui.meaningRevealed
                 }
-                AbilityChip(t, a.charges, active, ui.inputEnabled && !active) { vm.useAbility(t) }
+                val allowed = t != AbilityType.MEANING_REVEAL || ui.hintsEnabled      // Hardcore mode switches hints off
+                AbilityChip(t, a.charges, active, ui.inputEnabled && !active && allowed) { vm.useAbility(t) }
             }
         }
     }

@@ -56,13 +56,15 @@ fun StoreScreen(ui: StoreUiState, vm: StoreViewModel, onBack: () -> Unit) {
         Column(Modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 14.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = C.Text) }
+                Image(painterResource(R.drawable.ic_store), null, Modifier.size(50.dp), contentScale = ContentScale.Fit)
+                Spacer(Modifier.width(8.dp))
                 Column(Modifier.weight(1f)) {
                     Text("Shop", fontSize = 30.sp, fontWeight = FontWeight.Bold, fontFamily = Serif, color = Gold)
                     Text("Abilities · Coins · Diamonds", fontSize = 14.sp, fontFamily = Serif, color = Gold.copy(alpha = 0.85f))
                 }
                 Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Pill(null, "${ui.coins}", EdgeGold, coin = true)
-                    Pill(Icons.Filled.Diamond, "${ui.diamonds}", Color(0xFF3E7FA0))
+                    Pill("${ui.coins}", EdgeGold, coin = true)
+                    Pill("${ui.diamonds}", Color(0xFF3E7FA0), diamond = true)
                 }
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -97,7 +99,7 @@ fun StoreScreen(ui: StoreUiState, vm: StoreViewModel, onBack: () -> Unit) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                     Image(painterResource(R.drawable.jm_coin), null, Modifier.size(36.dp), contentScale = ContentScale.Fit)
                                     Text("%,d coins".format(d * StoreRules.COINS_PER_DIAMOND), Modifier.weight(1f), fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = Serif, color = Cream)
-                                    Action("$d", icon = Icons.Filled.Diamond, enabled = true, dim = ui.diamonds < d) { vm.buyCoins(d) }
+                                    Action("$d", diamond = true, enabled = true, dim = ui.diamonds < d) { vm.buyCoins(d) }
                                 }
                             }
                         }
@@ -107,7 +109,7 @@ fun StoreScreen(ui: StoreUiState, vm: StoreViewModel, onBack: () -> Unit) {
                         items(ui.packs, key = { it.id }) { pack ->
                             ShopCard {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    Icon(Icons.Filled.Diamond, null, tint = DiamondBlue, modifier = Modifier.size(38.dp))
+                                    Image(painterResource(R.drawable.ic_diamond), null, Modifier.size(42.dp), contentScale = ContentScale.Fit)
                                     Text("%,d diamonds".format(pack.diamonds), Modifier.weight(1f), fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = Serif, color = Cream)
                                     Action("Buy now", enabled = true) { vm.buyDiamondPack(pack) }
                                 }
@@ -129,12 +131,12 @@ fun StoreScreen(ui: StoreUiState, vm: StoreViewModel, onBack: () -> Unit) {
 }
 
 @Composable
-private fun Pill(icon: androidx.compose.ui.graphics.vector.ImageVector?, text: String, edge: Color, coin: Boolean = false) {
+private fun Pill(text: String, edge: Color, coin: Boolean = false, diamond: Boolean = false) {
     val shape = RoundedCornerShape(50)
     Row(Modifier.clip(shape).background(Color.Black.copy(alpha = 0.55f)).border(1.2.dp, edge, shape).padding(start = 8.dp, end = 14.dp, top = 3.dp, bottom = 3.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         if (coin) Image(painterResource(R.drawable.jm_coin), null, Modifier.size(24.dp), contentScale = ContentScale.Fit)
-        if (icon != null) Icon(icon, null, tint = DiamondBlue, modifier = Modifier.size(22.dp))
+        if (diamond) Image(painterResource(R.drawable.ic_diamond), null, Modifier.size(24.dp), contentScale = ContentScale.Fit)
         Text(text, fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = Serif, color = Cream)
     }
 }
@@ -160,12 +162,12 @@ private fun ShopCard(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-private fun Action(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector? = null, enabled: Boolean, dim: Boolean = false, onClick: () -> Unit) {
+private fun Action(text: String, diamond: Boolean = false, enabled: Boolean, dim: Boolean = false, onClick: () -> Unit) {
     val shape = RoundedCornerShape(50)
     Row(Modifier.heightIn(min = 42.dp).clip(shape).background(Color(0xFF1B1006)).border(1.5.dp, if (dim) EdgeGold.copy(alpha = 0.5f) else Gold, shape)
         .clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 18.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (icon != null) Icon(icon, null, tint = DiamondBlue, modifier = Modifier.size(18.dp))
+        if (diamond) Image(painterResource(R.drawable.ic_diamond), null, Modifier.size(20.dp), contentScale = ContentScale.Fit)
         Text(text, fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = Serif, color = if (dim) Cream.copy(alpha = 0.6f) else Cream)
     }
 }
@@ -191,7 +193,7 @@ private fun AbilityCard(p: AbilityProgress, diamonds: Int, onBuy: () -> Unit) {
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             if (full) Text("Full", fontSize = 16.sp, fontFamily = Serif, color = Cream.copy(alpha = 0.7f), modifier = Modifier.padding(vertical = 10.dp))
-            else Action("+1  ·  ${t.diamondCost}", icon = Icons.Filled.Diamond, enabled = true, dim = diamonds < t.diamondCost, onClick = onBuy)
+            else Action("+1  ·  ${t.diamondCost}", diamond = true, enabled = true, dim = diamonds < t.diamondCost, onClick = onBuy)
         }
     }
 }

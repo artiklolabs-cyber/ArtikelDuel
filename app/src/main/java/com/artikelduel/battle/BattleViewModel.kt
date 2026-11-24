@@ -114,6 +114,7 @@ class BattleViewModel(
     fun useAbility(type: AbilityType) {
         val s = _ui.value
         if (!abilitiesOn || !s.inputEnabled) return
+        if (type == AbilityType.MEANING_REVEAL && !s.hintsEnabled) return      // the meaning is the hint: off in Hardcore
         val a = s.ability(type) ?: return
         val alreadyOn = when (type) {
             AbilityType.NO_DAMAGE -> s.noDamageArmed

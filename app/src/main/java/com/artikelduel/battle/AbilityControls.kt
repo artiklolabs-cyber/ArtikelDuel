@@ -1,5 +1,8 @@
 package com.artikelduel.battle
 
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -87,7 +90,7 @@ fun AbilityTopUpDialog(ui: BattleUiState, vm: BattleViewModel) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Buy one more use for $cost diamonds?", color = C.Text)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Icon(Icons.Filled.Diamond, null, tint = DiamondBlue, modifier = Modifier.size(18.dp))
+                    Image(painterResource(com.artikelduel.R.drawable.ic_diamond), null, Modifier.size(20.dp), contentScale = ContentScale.Fit)
                     Text("You have ${ui.diamonds}", color = C.Muted)
                 }
                 if (!can) Text("Need ${cost - ui.diamonds} more diamonds (1 per Journey star).", color = C.Danger, fontSize = 13.sp)

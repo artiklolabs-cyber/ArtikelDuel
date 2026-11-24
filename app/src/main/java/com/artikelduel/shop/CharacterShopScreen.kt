@@ -271,7 +271,7 @@ private fun DiamondChip(count: Int) {
         Modifier.clip(shape).background(Color.Black.copy(alpha = 0.55f)).border(1.2.dp, Color(0xFF3E7FA0), shape).padding(start = 8.dp, end = 14.dp, top = 3.dp, bottom = 3.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Icon(Icons.Filled.Diamond, "Diamonds", tint = Color(0xFF6FD3FF), modifier = Modifier.size(22.dp))
+        Image(painterResource(R.drawable.ic_diamond), "Diamonds", Modifier.size(24.dp), contentScale = ContentScale.Fit)
         Text("$count", fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = Serif, color = Cream)
     }
 }
