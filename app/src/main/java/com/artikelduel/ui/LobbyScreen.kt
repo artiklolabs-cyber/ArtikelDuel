@@ -15,6 +15,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.TrackChanges
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
@@ -77,6 +79,7 @@ fun LobbyScreen(
     onOpenShop: () -> Unit = {},
     onOpenJourney: () -> Unit = {},
     onOpenMissions: () -> Unit = {},
+    onOpenStore: () -> Unit = {},
 ) {
     var showSettings by remember { mutableStateOf(false) }
     var lockedNote by remember { mutableStateOf<String?>(null) }       // shown when a locked category chip is tapped
@@ -84,7 +87,7 @@ fun LobbyScreen(
     Box(Modifier.fillMaxSize()) {
         LobbyBackground()
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp).padding(bottom = 8.dp)) {
-            LobbyHeader(onSettings = { showSettings = true }, onExit = onExit)
+            LobbyHeader(onSettings = { showSettings = true }, onStore = onOpenStore, onExit = onExit)
             Spacer(Modifier.height(6.dp))
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 ui.eventTitle?.let { EventTag("EVENT · $it") }
@@ -154,7 +157,7 @@ private fun LobbyBackground() {
 }
 
 @Composable
-private fun LobbyHeader(onSettings: () -> Unit, onExit: () -> Unit) {
+private fun LobbyHeader(onSettings: () -> Unit, onStore: () -> Unit, onExit: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Image(painterResource(R.drawable.lb_quill), null, Modifier.size(58.dp), contentScale = ContentScale.Fit)
         Column(Modifier.weight(1f).padding(start = 6.dp)) {
@@ -166,8 +169,14 @@ private fun LobbyHeader(onSettings: () -> Unit, onExit: () -> Unit) {
             }
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Image(painterResource(R.drawable.lb_gear), "Settings",
-                Modifier.size(46.dp).clickable(role = Role.Button, onClick = onSettings), contentScale = ContentScale.Fit)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Image(painterResource(R.drawable.lb_gear), "Settings",
+                    Modifier.size(46.dp).clickable(role = Role.Button, onClick = onSettings), contentScale = ContentScale.Fit)
+                // Shop: right next to Settings
+                Icon(Icons.Filled.Storefront, "Shop", tint = Gold,
+                    modifier = Modifier.size(46.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f))
+                        .border(1.5.dp, Gold.copy(alpha = 0.8f), CircleShape).clickable(role = Role.Button, onClick = onStore).padding(9.dp))
+            }
             Text("Close", fontSize = 16.sp, fontFamily = Serif, color = Cream, style = TextShadow,
                 modifier = Modifier.clickable(role = Role.Button, onClick = onExit).padding(horizontal = 6.dp, vertical = 4.dp))
         }
@@ -407,14 +416,6 @@ private fun SettingsDialog(ui: LobbyUiState, vm: LobbyViewModel, onDismiss: () -
             }
             SettingRow("Sound", "Effects and haptics in battle", ui.soundOn, vm::setSound)
             SettingRow("Auto read", "Speak every new card automatically", ui.autoRead, vm::setAutoRead)
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Meaning language", fontSize = 18.sp, fontWeight = FontWeight.SemiBold, fontFamily = Serif, color = Cream)
-                Text("Shown under the word on the battle card", fontSize = 13.sp, fontFamily = Serif, color = Cream.copy(alpha = 0.7f))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Chip("বাংলা", ui.meaningLang == "bn") { vm.setMeaningLang("bn") }
-                    Chip("English", ui.meaningLang == "en") { vm.setMeaningLang("en") }
-                }
-            }
             TextButton(onDismiss, Modifier.align(Alignment.End)) { Text("Done", color = Gold, fontFamily = Serif, fontSize = 17.sp) }
         }
     }

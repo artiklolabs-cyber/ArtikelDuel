@@ -182,14 +182,13 @@ private fun WordCard(ui: BattleUiState, vm: BattleViewModel, modifier: Modifier)
                         fontSize = (textW / (card.prompt.length * 0.62f)).coerceIn(16f, 42f).sp,      // long compounds shrink to fit
                         maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                     // meaning in the language chosen in the lobby settings (falls back to the other one)
-                    // Meaning Reveal (premium ability) overrides it: Bengali / English / Both, switched with the pills below
+                    // Meaning is NOT shown by default: only the Meaning Reveal ability shows it (Bengali / English / Both pills)
                     val bn = card.hints["bn"]; val en = card.hints["en"]
-                    val lines: List<Pair<String, Boolean>> = if (ui.meaningRevealed) when (ui.meaningMode) {
+                    val lines: List<Pair<String, Boolean>> = if (!ui.meaningRevealed) emptyList() else when (ui.meaningMode) {
                         MeaningMode.BENGALI -> listOfNotNull(bn?.let { it to true })
                         MeaningMode.ENGLISH -> listOfNotNull(en?.let { it to false })
                         MeaningMode.BOTH -> listOfNotNull(en?.let { it to false }, bn?.let { it to true })
-                    } else listOfNotNull(
-                        if (ui.meaningLang == "en") (en ?: bn)?.let { it to (en == null) } else (bn ?: en)?.let { it to (bn != null) })
+                    }
                     lines.forEach { (text, isBn) ->
                         Text(text, color = Color.White.copy(alpha = 0.92f), textAlign = TextAlign.Center, style = SHADOW,
                             fontSize = if (isBn) 20.sp else 17.sp, fontWeight = FontWeight.SemiBold,
@@ -224,11 +223,16 @@ private fun ActionRow(ui: BattleUiState, vm: BattleViewModel) {
                 active = showPanel, enabled = ui.phase == BattlePhase.IDLE, minHeight = 36.dp,
                 onClick = vm::toggleHint)
         }
-        // premium ability, placed right next to Hint
-        ui.ability(AbilityType.DOUBLE_COMBO)?.let { a ->
-            ActionPill(Icons.Filled.FlashOn, if (ui.doubleComboArmed) "x2 ready" else "x2 Combo · ${a.charges}", C.Amber,
-                active = ui.doubleComboArmed, enabled = ui.phase == BattlePhase.IDLE && !ui.doubleComboArmed, minHeight = 36.dp,
-                onClick = { vm.useAbility(AbilityType.DOUBLE_COMBO) })
+        // the three abilities sit right next to Hint (compact chips: icon + charges left)
+        AbilityType.entries.forEach { t ->
+            ui.ability(t)?.let { a ->
+                val active = when (t) {
+                    AbilityType.NO_DAMAGE -> ui.noDamageArmed
+                    AbilityType.DOUBLE_COMBO -> ui.doubleComboArmed
+                    AbilityType.MEANING_REVEAL -> ui.meaningRevealed
+                }
+                AbilityChip(t, a.charges, active, ui.inputEnabled && !active) { vm.useAbility(t) }
+            }
         }
     }
 }

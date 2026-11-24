@@ -38,27 +38,24 @@ fun abilityIcon(type: AbilityType): ImageVector = when (type) {
     AbilityType.DOUBLE_COMBO -> Icons.Filled.FlashOn
 }
 
-/** Round ability button for the bottom corners: icon, charge badge, glow while the effect is active. */
+/** Compact ability chip for the Hint row: icon + charges left (blue "+" = next use costs diamonds); glows while active. */
 @Composable
-fun AbilityButton(type: AbilityType, charges: Int, active: Boolean, enabled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val ring = if (active) C.Amber else if (charges > 0) C.Amber.copy(alpha = 0.75f) else DiamondBlue.copy(alpha = 0.7f)
-    Box(modifier.size(64.dp), contentAlignment = Alignment.Center) {
-        Column(
-            Modifier.size(56.dp).clip(CircleShape)
-                .background(if (active) C.Amber.copy(alpha = 0.30f) else Color.Black.copy(alpha = 0.62f))
-                .border(if (active) 2.5.dp else 1.5.dp, ring, CircleShape)
-                .clickable(enabled = enabled && !active, role = Role.Button, onClick = onClick),
-            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+fun AbilityChip(type: AbilityType, charges: Int, active: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    val ring = if (active) C.Amber else if (charges > 0) C.Amber.copy(alpha = 0.7f) else DiamondBlue.copy(alpha = 0.7f)
+    Box(Modifier.size(width = 46.dp, height = 38.dp)) {
+        Box(
+            Modifier.matchParentSize().clip(RoundedCornerShape(50))
+                .background(if (active) C.Amber.copy(alpha = 0.28f) else C.Surface)
+                .border(if (active) 2.dp else 1.5.dp, ring, RoundedCornerShape(50))
+                .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+            contentAlignment = Alignment.Center,
         ) {
-            Icon(abilityIcon(type), type.title, tint = if (enabled || active) C.Amber else C.Muted, modifier = Modifier.size(26.dp))
-            Text(when (type) { AbilityType.NO_DAMAGE -> "SHIELD"; AbilityType.MEANING_REVEAL -> "MEANING"; AbilityType.DOUBLE_COMBO -> "x2" },
-                fontSize = 8.sp, fontWeight = FontWeight.ExtraBold, color = C.Muted, letterSpacing = 0.5.sp)
+            Icon(abilityIcon(type), type.title, tint = if (enabled || active) C.Amber else C.Muted, modifier = Modifier.size(22.dp))
         }
-        // charges left (blue "+" = the next use costs diamonds)
-        Text(if (charges > 0) "$charges" else "+", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold,
+        Text(if (charges > 0) "$charges" else "+", fontSize = 10.sp, fontWeight = FontWeight.ExtraBold,
             color = if (charges > 0) Color(0xFF1A0F00) else Color(0xFF06222E),
             modifier = Modifier.align(Alignment.TopEnd).clip(CircleShape)
-                .background(if (charges > 0) C.Amber else DiamondBlue).padding(horizontal = 6.dp, vertical = 1.dp))
+                .background(if (charges > 0) C.Amber else DiamondBlue).padding(horizontal = 5.dp))
     }
 }
 

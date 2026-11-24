@@ -12,6 +12,7 @@ sealed interface AbilityResult {
     data class NotEnoughCoins(val missing: Int) : AbilityResult
     data class NotEnoughDiamonds(val missing: Int) : AbilityResult
     object AlreadyMaxed : AbilityResult
+    object StockFull : AbilityResult          // already holds the maximum (5) diamond-bought charges
 }
 
 /**
@@ -41,6 +42,7 @@ class AbilityRepository(private val db: DuelDatabase) {
     /** Diamonds: +1 stored charge of this ability (10 / 20 / 30 diamonds). */
     suspend fun buyCharge(type: AbilityType): AbilityResult = db.withTransaction {
         val row = dao.find(type.id) ?: AbilityProgressEntity(type.id, 0, 0)
+        if (row.diamondCharges >= AbilityRules.MAX_STOCK) return@withTransaction AbilityResult.StockFull
         val s = stats.get() ?: PlayerStatsEntity()
         if (s.diamonds < type.diamondCost) return@withTransaction AbilityResult.NotEnoughDiamonds(type.diamondCost - s.diamonds)
         stats.upsert(s.copy(diamonds = s.diamonds - type.diamondCost))

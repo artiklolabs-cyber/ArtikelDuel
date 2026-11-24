@@ -37,6 +37,21 @@ object AbilityRules {
 
     /** Abilities belong to the premium heroes. */
     fun usableBy(characterId: String) = CharacterRules.isPremium(characterId)
+
+    /** Diamond-bought charges kept at once, per ability. */
+    const val MAX_STOCK = 5
+
+    /** Each premium hero carries one ability: hero 1 -> No Damage, hero 2 -> Meaning Reveal, hero 3 -> Double Combo. */
+    fun abilityOf(heroId: String): AbilityType? = when (heroId) {
+        "sovereign_solblade" -> AbilityType.NO_DAMAGE
+        "astral_lexicon_archon" -> AbilityType.MEANING_REVEAL
+        "mythic_valkyrie_vanguard" -> AbilityType.DOUBLE_COMBO
+        else -> null
+    }
+
+    /** Free uses in ONE match: the equipped premium hero's level (Lv.3 = 3) for ITS ability, nothing for the others. */
+    fun freeCharges(type: AbilityType, heroId: String, heroLevel: Int) =
+        if (abilityOf(heroId) == type) CharacterRules.clampLevel(heroLevel) else 0
 }
 
 /** Persisted state of one ability. */

@@ -74,6 +74,7 @@ class CharacterShopViewModel(
                     is AbilityResult.NotEnoughCoins -> show("Not enough coins - you need ${r.missing} more.", isError = true)
                     is AbilityResult.NotEnoughDiamonds -> show("Not enough diamonds - you need ${r.missing} more.", isError = true)
                     AbilityResult.AlreadyMaxed -> show("${type.title} is already at MAX level.", isError = false)
+                    AbilityResult.StockFull -> show("${type.title}: you already hold the maximum.", isError = false)
                 }
             } finally { busy = false }
         }

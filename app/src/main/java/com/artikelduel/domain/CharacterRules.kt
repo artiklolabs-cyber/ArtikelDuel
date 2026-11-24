@@ -46,15 +46,17 @@ object CharacterRules {
         RosterEntry("dusk_halberdier", 8, false, 1500),
         RosterEntry("storm_lancer", 9, false, 1800),
         RosterEntry("chronos_scholar", 10, false, 2100),
-        RosterEntry("sovereign_solblade", 11, true, 3000),
-        RosterEntry("astral_lexicon_archon", 12, true, 3800),
-        RosterEntry("mythic_valkyrie_vanguard", 13, true, 4800),
+        RosterEntry("sovereign_solblade", 11, true, 10_000),
+        RosterEntry("astral_lexicon_archon", 12, true, 20_000),
+        RosterEntry("mythic_valkyrie_vanguard", 13, true, 30_000),
     )
     private val byId = ROSTER.associateBy { it.id }
 
     /** Coins to go from level N to N+1 for a standard hero; index 0 = Lv1 -> Lv2. */
     private val levelUpCosts = intArrayOf(150, 300, 500, 800)
     private const val PREMIUM_COST_FACTOR = 1.5f
+    /** Premium heroes: buy = 10k / 20k / 30k (see ROSTER), then Lv.2..Lv.5 cost 20k / 30k / 40k / 50k each. */
+    private val premiumLevelUpCosts = intArrayOf(20_000, 30_000, 40_000, 50_000)
 
     fun entry(id: String): RosterEntry? = byId[id]
     fun isKnown(id: String) = byId.containsKey(id)
@@ -65,8 +67,8 @@ object CharacterRules {
     /** Cost of the next level, or null when [level] is already maxed. Premium heroes cost 1.5x. */
     fun levelUpCost(id: String, level: Int): Int? {
         if (level !in 1 until MAX_LEVEL) return null
-        val base = levelUpCosts[level - 1]
-        return if (isPremium(id)) (base * PREMIUM_COST_FACTOR).roundToInt() else base
+        if (isPremium(id)) return premiumLevelUpCosts[level - 1]
+        return levelUpCosts[level - 1]
     }
 
     fun clampLevel(level: Int) = level.coerceIn(1, MAX_LEVEL)

@@ -65,6 +65,8 @@ class BattleViewModel(
     private val usedFree = HashMap<AbilityType, Int>()
     private var abilityProgress: List<AbilityProgress> = emptyList()
     private var abilitiesOn = false
+    private var heroId = ""
+    private var heroLevel = 1
 
     private val _ui = MutableStateFlow(
         BattleUiState(
@@ -161,7 +163,7 @@ class BattleViewModel(
 
     private fun publishAbilities() {
         val list = if (!abilitiesOn) emptyList() else abilityProgress.map { p ->
-            AbilityUi(p.type, p.level, (AbilityRules.chargesPerBattle(p.level) - (usedFree[p.type] ?: 0)).coerceAtLeast(0), p.diamondCharges)
+            AbilityUi(p.type, heroLevel, (AbilityRules.freeCharges(p.type, heroId, heroLevel) - (usedFree[p.type] ?: 0)).coerceAtLeast(0), p.diamondCharges)
         }
         _ui.update { it.copy(abilities = list) }
     }
@@ -226,7 +228,8 @@ class BattleViewModel(
             val hero = catalog.character(heroId)
             val level = progress.levelOf(hero.id) ?: 1
             _ui.update { it.copy(player = hero, playerLevel = level, categoryMeta = repo.categoryMeta()) }
-            abilitiesOn = abilityRepo != null && AbilityRules.usableBy(hero.id)         // the 3 premium heroes only
+            heroId = hero.id; heroLevel = level
+            abilitiesOn = abilityRepo != null     // free uses come from the equipped premium hero's level, extra ones from diamond stock
             refreshAbilities()
 
             // Lobby duels (no Journey node / event) may only use words the Journey Map has unlocked.

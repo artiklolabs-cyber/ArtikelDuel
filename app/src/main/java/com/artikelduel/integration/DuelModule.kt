@@ -37,6 +37,11 @@ import com.artikelduel.data.MIGRATION_3_4
 import com.artikelduel.data.MIGRATION_4_5
 import com.artikelduel.data.MIGRATION_5_6
 import com.artikelduel.data.AbilityRepository
+import com.artikelduel.store.PlayStoreBillingPlaceholder
+import com.artikelduel.store.PurchaseGateway
+import com.artikelduel.store.StoreRepository
+import com.artikelduel.store.StoreScreen
+import com.artikelduel.store.StoreViewModel
 import com.artikelduel.data.SheetSyncRepository
 import com.artikelduel.domain.*
 import com.artikelduel.feedback.SpeechHelper
@@ -78,6 +83,9 @@ class DuelModule(context: Context, pack: ContentPack? = null) {
     val characters = CharacterRepository(db)
     val journey = JourneyRepository(db)
     val abilities = AbilityRepository(db)
+    val storeRepository = StoreRepository(db)
+    /** Real-money purchases: swap this placeholder for the Google Play Billing gateway later. */
+    val billing: PurchaseGateway = PlayStoreBillingPlaceholder()
     private val battlePrefs = BattlePrefs(appContext)         // sound + auto-read, shared by lobby settings and battle
     private val catalog = SpriteCatalog(SpriteResolver(appContext))
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -102,6 +110,9 @@ class DuelModule(context: Context, pack: ContentPack? = null) {
 
     fun missionsFactory() =
         viewModelFactory { initializer { MissionsViewModel(missionRepository, pvp) } }
+
+    fun storeFactory() =
+        viewModelFactory { initializer { StoreViewModel(repository, abilities, storeRepository, billing) } }
 
     fun shopFactory() =
         viewModelFactory { initializer { CharacterShopViewModel(repository, characters, catalog, abilities) } }
@@ -129,6 +140,7 @@ object DuelEventRoute {
     const val BASE = "event/duel"
     const val PATTERN = "$BASE?modifier={modifier}&category={category}&level={level}&auto={auto}&event={event}&title={title}"
     const val SHOP = "$BASE/shop"
+    const val STORE = "$BASE/store"
     const val JOURNEY = "$BASE/journey"
     const val MISSIONS = "$BASE/missions"
     const val BATTLE_PATTERN = "$BASE/battle?enemy={enemy}&modifier={modifier}&category={category}&level={level}&event={event}&character={character}" +
@@ -186,6 +198,7 @@ fun NavGraphBuilder.duelEventGraph(
                     LobbyScreen(
                         ui, vm, onStart = { cfg -> nav.navigate(DuelEventRoute.battle(cfg)) }, onExit = onExit,
                         onOpenShop = { nav.navigate(DuelEventRoute.SHOP) },
+                        onOpenStore = { nav.navigate(DuelEventRoute.STORE) },
                         onOpenJourney = { nav.navigate(DuelEventRoute.JOURNEY) },
                         onOpenMissions = { nav.navigate(DuelEventRoute.MISSIONS) },
                     )
@@ -216,6 +229,18 @@ fun NavGraphBuilder.duelEventGraph(
             Surface(Modifier.fillMaxSize(), color = DuelColors.Bg, contentColor = DuelColors.Text) {
                 androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().systemBarsPadding()) {
                     MissionsScreen(ui, vm, onBack = { nav.popBackStack() })
+                }
+            }
+        }
+    }
+
+    composable(DuelEventRoute.STORE) {
+        val vm: StoreViewModel = viewModel(factory = module.storeFactory())
+        val ui by vm.ui.collectAsStateWithLifecycle()
+        DuelTheme {
+            Surface(Modifier.fillMaxSize(), color = DuelColors.Bg, contentColor = DuelColors.Text) {
+                androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().systemBarsPadding()) {
+                    StoreScreen(ui, vm, onBack = { nav.popBackStack() })
                 }
             }
         }
