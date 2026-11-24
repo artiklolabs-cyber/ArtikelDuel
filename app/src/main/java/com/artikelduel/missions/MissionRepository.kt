@@ -20,7 +20,7 @@ class MissionRepository(
     private val dao get() = db.missionDao()
     private val stats get() = db.statsDao()
 
-    val wallet: Flow<RewardWallet> = stats.observe().map { RewardWallet(it?.coins ?: 0, it?.eventTickets ?: 0) }
+    val wallet: Flow<RewardWallet> = stats.observe().map { RewardWallet(it?.coins ?: 0, it?.eventTickets ?: 0, it?.diamonds ?: 0) }
 
     /** Missions of the current period, daily first. Rows of removed templates are ignored. */
     val missions: Flow<List<MissionItem>> = dao.observeAll().map { rows ->

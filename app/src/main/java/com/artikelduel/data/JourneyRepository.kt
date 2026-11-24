@@ -11,6 +11,8 @@ data class JourneyNodeState(
     val stars: Int,                  // best result 0..3
     val unlocked: Boolean,
     val isCurrent: Boolean,          // the frontier: first unlocked node that has no star yet
+    val gate: GateStatus? = null,    // 80% free-star gate this node sits behind (zone boss gate / first stage of the next level)
+    val gateBlocked: Boolean = false,// previous stage is cleared but the 80% gate is still closed
 )
 
 /** What a finished Journey stage paid out; shown on the result screen. */
@@ -20,6 +22,8 @@ data class JourneyReward(
     val stars: Int,                  // stars earned THIS run (0 = defeat)
     val bestStars: Int,              // best after this run
     val bonusCoins: Int,             // journey bonus on top of the duel coins
+    val diamonds: Int = 0,           // 1 per NEW star x CEFR multiplier
+    val multiplier: Int = 1,         // CEFR reward multiplier of this stage (A1 1x ... B2 4x)
     val firstClear: Boolean,
     val unlockedTitle: String?,      // next stage opened by this run, if any
 )
@@ -55,19 +59,23 @@ class JourneyRepository(private val db: DuelDatabase) {
             val old = progressDao.find(nodeId)
             val oldStars = old?.stars ?: 0
             val best = maxOf(oldStars, earned)
-            val bonus = JourneyRewards.bonus(oldStars, earned, node.isBoss)
+            val mult = JourneyRewards.multiplier(node.level)
+            val newStars = (earned - oldStars).coerceAtLeast(0)                    // only NEW stars pay diamonds (replays can't be farmed)
+            val duelShare = if (earned > 0) r.coins * (mult - 1) else 0            // duel coins are paid once elsewhere; add the multiplier part
+            val bonus = JourneyRewards.bonus(oldStars, earned, node.isBoss) * mult + duelShare
+            val diamonds = newStars * mult
             if (earned > 0) {
                 progressDao.upsert(JourneyProgressEntity(
                     nodeId, best, maxOf(old?.bestAccuracy ?: 0, r.accuracy),
                     if (oldStars == 0) System.currentTimeMillis() else old?.completedAt ?: System.currentTimeMillis(),
                 ))
             }
-            if (bonus > 0) {
+            if (bonus > 0 || diamonds > 0) {
                 val s = db.statsDao().get() ?: PlayerStatsEntity()
-                db.statsDao().upsert(s.copy(coins = s.coins + bonus))
+                db.statsDao().upsert(s.copy(coins = s.coins + bonus, diamonds = s.diamonds + diamonds))
             }
             val opened = if (oldStars == 0 && earned > 0) all.getOrNull(node.index + 1)?.title else null
-            JourneyReward(nodeId, node.title, earned, best, bonus, firstClear = oldStars == 0 && earned > 0, unlockedTitle = opened)
+            JourneyReward(nodeId, node.title, earned, best, bonus, diamonds = diamonds, multiplier = mult, firstClear = oldStars == 0 && earned > 0, unlockedTitle = opened)
         }
     }
 
@@ -96,6 +104,16 @@ class JourneyRepository(private val db: DuelDatabase) {
 
     companion object {
         fun states(nodes: List<JourneyNode>, stars: Map<String, Int>): List<JourneyNodeState> {
+            val withStars = nodes.map { it to (stars[it.id] ?: 0) }
+            val gates = nodes.map { it.level }.distinct().associateWith { FreeCategoryStarGate.status(it, withStars) }
+            /** The 80% gate in front of node [i]: the zone's first boss, and the first stage of the next CEFR level. */
+            fun gateFor(i: Int): GateStatus? {
+                val n = nodes[i]
+                if (n.isBoss && n.bossPart == 1) return gates[n.level]
+                if (i > 0 && nodes[i - 1].level != n.level) return gates[nodes[i - 1].level]
+                return null
+            }
+            // the frontier ignores the gate on purpose: a gate-blocked node is still "where the player is" (map scrolls there)
             val frontier = nodes.indices.firstOrNull { i ->
                 val prevOk = i == 0 || (stars[nodes[i - 1].id] ?: 0) >= 1
                 prevOk && (stars[nodes[i].id] ?: 0) == 0
@@ -103,7 +121,10 @@ class JourneyRepository(private val db: DuelDatabase) {
             return nodes.mapIndexed { i, n ->
                 val s = stars[n.id] ?: 0
                 val prevOk = i == 0 || (stars[nodes[i - 1].id] ?: 0) >= 1
-                JourneyNodeState(n, s, unlocked = prevOk || s > 0, isCurrent = i == frontier)
+                val gate = gateFor(i)
+                val open = gate == null || gate.isNextLevelUnlocked
+                JourneyNodeState(n, s, unlocked = (prevOk && open) || s > 0, isCurrent = i == frontier,
+                    gate = gate, gateBlocked = prevOk && !open && s == 0)
             }
         }
     }

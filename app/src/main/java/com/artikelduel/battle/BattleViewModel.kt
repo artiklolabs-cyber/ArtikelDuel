@@ -9,6 +9,12 @@ import com.artikelduel.domain.*
 import com.artikelduel.feedback.BattleCue
 import com.artikelduel.feedback.SpeechController
 import com.artikelduel.missions.MissionTracker
+import com.artikelduel.data.AbilityRepository
+import com.artikelduel.data.AbilityResult
+import com.artikelduel.domain.AbilityProgress
+import com.artikelduel.domain.AbilityRules
+import com.artikelduel.domain.AbilityType
+import com.artikelduel.domain.MeaningMode
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
@@ -39,6 +45,7 @@ class BattleViewModel(
     private val prefs: BattlePrefs,
     private val onFinished: (DuelResult) -> Unit = {},      // host hook: award event rewards, missions, analytics...
     private val missions: MissionTracker? = null,           // Daily / Weekly mission progress (battles, journey, weakness practice)
+    private val abilityRepo: AbilityRepository? = null,     // premium abilities: levels (free charges / battle) + diamond stock
 ) : ViewModel() {
 
     private var config = startConfig
@@ -53,6 +60,11 @@ class BattleViewModel(
     private var questionKey = -1
     private var resultHandled = false
     private var fxSeq = 0L
+
+    // abilities: free charges used in THIS battle, stored progress, and whether the hero may use them at all
+    private val usedFree = HashMap<AbilityType, Int>()
+    private var abilityProgress: List<AbilityProgress> = emptyList()
+    private var abilitiesOn = false
 
     private val _ui = MutableStateFlow(
         BattleUiState(
@@ -75,6 +87,7 @@ class BattleViewModel(
     init {
         speech.state.onEach { s -> _ui.update { it.copy(speech = s) } }.launchIn(viewModelScope)
         repo.weaknessCount.onEach { c -> _ui.update { it.copy(weaknessCount = c) } }.launchIn(viewModelScope)
+        repo.playerStats.onEach { st -> _ui.update { it.copy(diamonds = st?.diamonds ?: 0) } }.launchIn(viewModelScope)
         startDuel(startConfig)
     }
 
@@ -91,6 +104,66 @@ class BattleViewModel(
         if (!s.hintsEnabled || s.phase != BattlePhase.IDLE || s.card == null) return
         if (!s.hintOpen) engine?.revealHint()
         _ui.update { it.copy(hintOpen = !it.hintOpen) }
+    }
+
+    // ───────────── premium abilities ─────────────
+
+    /** Bottom buttons. Uses a free charge first, then a diamond-bought one; with none left it offers a diamond top-up. */
+    fun useAbility(type: AbilityType) {
+        val s = _ui.value
+        if (!abilitiesOn || !s.inputEnabled) return
+        val a = s.ability(type) ?: return
+        val alreadyOn = when (type) {
+            AbilityType.NO_DAMAGE -> s.noDamageArmed
+            AbilityType.DOUBLE_COMBO -> s.doubleComboArmed
+            AbilityType.MEANING_REVEAL -> s.meaningRevealed
+        }
+        if (alreadyOn) return
+        if (a.charges <= 0) { setPaused(true); _ui.update { it.copy(topUp = type) }; return }
+        viewModelScope.launch { activate(type) }
+    }
+
+    private suspend fun activate(type: AbilityType) {
+        val a = _ui.value.ability(type) ?: return
+        val fromStock = a.freeLeft <= 0
+        if (fromStock && abilityRepo?.consumeDiamondCharge(type) != true) { refreshAbilities(); return }
+        val ok = when (type) {
+            AbilityType.NO_DAMAGE -> engine?.armNoDamage() == true
+            AbilityType.DOUBLE_COMBO -> engine?.armDoubleCombo() == true
+            AbilityType.MEANING_REVEAL -> { _ui.update { it.copy(meaningRevealed = true) }; true }
+        }
+        if (ok && !fromStock) usedFree[type] = (usedFree[type] ?: 0) + 1
+        refreshAbilities()
+    }
+
+    fun setMeaningMode(mode: MeaningMode) = _ui.update { it.copy(meaningMode = mode) }
+
+    /** Top-up dialog: buy ONE charge with diamonds and use it straight away. */
+    fun confirmTopUp() {
+        val type = _ui.value.topUp ?: return
+        viewModelScope.launch {
+            val r = abilityRepo?.buyCharge(type)
+            if (r is AbilityResult.Success) {
+                refreshAbilities()
+                _ui.update { it.copy(topUp = null) }
+                setPaused(false)
+                activate(type)
+            }
+        }
+    }
+
+    fun dismissTopUp() { _ui.update { it.copy(topUp = null) }; setPaused(false) }
+
+    private suspend fun refreshAbilities() {
+        abilityProgress = abilityRepo?.current() ?: abilityProgress
+        publishAbilities()
+    }
+
+    private fun publishAbilities() {
+        val list = if (!abilitiesOn) emptyList() else abilityProgress.map { p ->
+            AbilityUi(p.type, p.level, (AbilityRules.chargesPerBattle(p.level) - (usedFree[p.type] ?: 0)).coerceAtLeast(0), p.diamondCharges)
+        }
+        _ui.update { it.copy(abilities = list) }
     }
 
     /** Listen: German TTS via SpeechController; UI shows loading / speaking / unavailable from [BattleUiState.speech]. */
@@ -142,8 +215,10 @@ class BattleViewModel(
                 projectile = null, hit = null, floats = emptyList(),
                 correctChoiceId = null, wrongChoiceId = null, lastRoundCorrect = null, hintOpen = false,
                 combo = 0, multiplier = 1, score = 0,
+                abilities = emptyList(), noDamageArmed = false, doubleComboArmed = false, meaningRevealed = false, topUp = null,
             )
         }
+        usedFree.clear()
         startJob = viewModelScope.launch {
             // Resolve the hero first: its sprite set + level decide this duel's damage and max HP.
             val progress = characters.current()
@@ -151,6 +226,8 @@ class BattleViewModel(
             val hero = catalog.character(heroId)
             val level = progress.levelOf(hero.id) ?: 1
             _ui.update { it.copy(player = hero, playerLevel = level, categoryMeta = repo.categoryMeta()) }
+            abilitiesOn = abilityRepo != null && AbilityRules.usableBy(hero.id)         // the 3 premium heroes only
+            refreshAbilities()
 
             // Lobby duels (no Journey node / event) may only use words the Journey Map has unlocked.
             val allowed = if (cfg.journeyNodeId == null && cfg.eventId == null && !cfg.modifier.weaknessOnly)
@@ -169,6 +246,9 @@ class BattleViewModel(
     }
 
     private fun onEngineState(st: DuelState) {
+        if (_ui.value.noDamageArmed != st.noDamageArmed || _ui.value.doubleComboArmed != st.doubleComboArmed) {
+            _ui.update { it.copy(noDamageArmed = st.noDamageArmed, doubleComboArmed = st.doubleComboArmed) }
+        }
         when (st.phase) {
             Phase.Question -> {
                 _timer.value = BattleTimer(
@@ -195,6 +275,7 @@ class BattleViewModel(
                 playerPose = SpritePose.Idle, enemyPose = SpritePose.Idle,
                 playerLunging = false, enemyLunging = false, projectile = null, hit = null,
                 correctChoiceId = null, wrongChoiceId = null, lastRoundCorrect = null, hintOpen = false,
+                meaningRevealed = false,
                 playerHp = st.playerHp, playerMaxHp = st.playerMaxHp,
                 enemyHp = st.enemyHp, enemyShield = st.enemyShield,
                 combo = st.combo, multiplier = st.multiplier, score = st.score,
@@ -297,7 +378,7 @@ class BattleViewModel(
 
         val playerDown = after.playerHp <= 0
         val floats = buildList {
-            add(float("-${ev.damage}", FloatKind.Hurt, Side.Player, size))
+            add(if (ev.damage == 0) float("BLOCKED", FloatKind.Shield, Side.Player, size) else float("-${ev.damage}", FloatKind.Hurt, Side.Player, size))
             if (ev.timedOut) add(float("TIME UP!", FloatKind.Info, Side.Player, size))
             if (ev.shieldGain > 0) add(float("SHIELD +${ev.shieldGain}", FloatKind.Shield, Side.Enemy, 0))
         }

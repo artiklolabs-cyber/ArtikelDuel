@@ -38,11 +38,13 @@ object MissionCatalog {
         MissionTemplate("d_correct_15", MissionType.DAILY, MissionKind.CORRECT_ANSWERS, "Answer 15 articles correctly today", 15, 30, 1),
         MissionTemplate("d_combo_5", MissionType.DAILY, MissionKind.COMBO, "Reach an x5 combo", 5, 40, 1),
         MissionTemplate("d_win_2", MissionType.DAILY, MissionKind.WINS, "Win 2 duels or journey stages", 2, 50, 1),
+        MissionTemplate("d_stars_5", MissionType.DAILY, MissionKind.STARS, "Earn 5 stars in Journey Map", 5, 50, 1),
         MissionTemplate("d_score_1200", MissionType.DAILY, MissionKind.SCORE, "Score 1,200+ points in one duel", 1_200, 60, 2),
     )
     val weekly = listOf(
         MissionTemplate("w_correct_100", MissionType.WEEKLY, MissionKind.CORRECT_ANSWERS, "Answer 100 articles correctly this week", 100, 150, 2),
         MissionTemplate("w_stars_12", MissionType.WEEKLY, MissionKind.STARS, "Earn 12 stars in Journey Map", 12, 200, 2),
+        MissionTemplate("w_stars_20", MissionType.WEEKLY, MissionKind.STARS, "Earn 20 stars in Journey Map", 20, 300, 3),
         MissionTemplate("w_combo_10", MissionType.WEEKLY, MissionKind.COMBO, "Reach an x10 combo", 10, 180, 2),
         MissionTemplate("w_battles_10", MissionType.WEEKLY, MissionKind.BATTLES, "Complete 10 battles", 10, 120, 1),
     )
@@ -51,7 +53,10 @@ object MissionCatalog {
 }
 
 /** Reward balances shown in the headers. Coins feed hero unlocks / Lv. 1-5 upgrades; tickets are for Weekend PvP. */
-data class RewardWallet(val coins: Int = 0, val eventTickets: Int = 0)
+data class RewardWallet(val coins: Int = 0, val eventTickets: Int = 0, val diamonds: Int = 0)
+
+/** Spec name: coins + diamonds + event tickets. */
+typealias WalletState = RewardWallet
 
 /** UI model of one mission in the current period. */
 data class MissionItem(

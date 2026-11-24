@@ -27,6 +27,8 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.artikelduel.data.categoryKey
 import com.artikelduel.domain.ArticleHints
+import com.artikelduel.domain.AbilityType
+import com.artikelduel.domain.MeaningMode
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
@@ -180,12 +182,20 @@ private fun WordCard(ui: BattleUiState, vm: BattleViewModel, modifier: Modifier)
                         fontSize = (textW / (card.prompt.length * 0.62f)).coerceIn(16f, 42f).sp,      // long compounds shrink to fit
                         maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                     // meaning in the language chosen in the lobby settings (falls back to the other one)
-                    val meaning = (if (ui.meaningLang == "en") card.hints["en"] ?: card.hints["bn"] else card.hints["bn"] ?: card.hints["en"])
-                    meaning?.let {
-                        Text(it, color = Color.White.copy(alpha = 0.92f), textAlign = TextAlign.Center, style = SHADOW,
-                            fontSize = if (ui.meaningLang == "en") 17.sp else 20.sp, fontWeight = FontWeight.SemiBold,
+                    // Meaning Reveal (premium ability) overrides it: Bengali / English / Both, switched with the pills below
+                    val bn = card.hints["bn"]; val en = card.hints["en"]
+                    val lines: List<Pair<String, Boolean>> = if (ui.meaningRevealed) when (ui.meaningMode) {
+                        MeaningMode.BENGALI -> listOfNotNull(bn?.let { it to true })
+                        MeaningMode.ENGLISH -> listOfNotNull(en?.let { it to false })
+                        MeaningMode.BOTH -> listOfNotNull(en?.let { it to false }, bn?.let { it to true })
+                    } else listOfNotNull(
+                        if (ui.meaningLang == "en") (en ?: bn)?.let { it to (en == null) } else (bn ?: en)?.let { it to (bn != null) })
+                    lines.forEach { (text, isBn) ->
+                        Text(text, color = Color.White.copy(alpha = 0.92f), textAlign = TextAlign.Center, style = SHADOW,
+                            fontSize = if (isBn) 20.sp else 17.sp, fontWeight = FontWeight.SemiBold,
                             maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
                     }
+                    if (ui.meaningRevealed) MeaningPills(ui.meaningMode, vm::setMeaningMode)
                 }
 
                 AnimatedVisibility(showPanel,
@@ -203,7 +213,7 @@ private fun ActionRow(ui: BattleUiState, vm: BattleViewModel) {
     val card = ui.card
     val hasPlural = card?.hints?.get("plural") != null
     val showPanel = ui.hintOpen
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
         ListenPill(ui.speech, vm::listen)
         when {
             !ui.hintsEnabled -> ActionPill(Icons.Filled.Lock, "Hints off", C.Muted, enabled = false, minHeight = 36.dp) {}
@@ -213,6 +223,12 @@ private fun ActionRow(ui: BattleUiState, vm: BattleViewModel) {
                 if (showPanel) "Plural shown" else "Hint", C.Amber,
                 active = showPanel, enabled = ui.phase == BattlePhase.IDLE, minHeight = 36.dp,
                 onClick = vm::toggleHint)
+        }
+        // premium ability, placed right next to Hint
+        ui.ability(AbilityType.DOUBLE_COMBO)?.let { a ->
+            ActionPill(Icons.Filled.FlashOn, if (ui.doubleComboArmed) "x2 ready" else "x2 Combo · ${a.charges}", C.Amber,
+                active = ui.doubleComboArmed, enabled = ui.phase == BattlePhase.IDLE && !ui.doubleComboArmed, minHeight = 36.dp,
+                onClick = { vm.useAbility(AbilityType.DOUBLE_COMBO) })
         }
     }
 }

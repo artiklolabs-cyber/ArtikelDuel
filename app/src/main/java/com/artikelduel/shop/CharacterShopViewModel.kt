@@ -4,6 +4,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.artikelduel.battle.SpriteCatalog
 import com.artikelduel.data.CharacterRepository
+import com.artikelduel.data.AbilityRepository
+import com.artikelduel.data.AbilityResult
+import com.artikelduel.domain.AbilityProgress
+import com.artikelduel.domain.AbilityType
 import com.artikelduel.data.DuelRepository
 import com.artikelduel.data.ShopResult
 import com.artikelduel.domain.CharacterRules
@@ -17,6 +21,8 @@ data class ShopMessage(val id: Long, val text: String, val isError: Boolean)
 
 data class ShopUiState(
     val coins: Int = 0,
+    val diamonds: Int = 0,
+    val abilities: List<AbilityProgress> = emptyList(),
     val characters: List<PlayerCharacter> = emptyList(),
     val message: ShopMessage? = null,
 )
@@ -26,6 +32,7 @@ class CharacterShopViewModel(
     repo: DuelRepository,
     private val characters: CharacterRepository,
     private val catalog: SpriteCatalog,
+    private val abilityRepo: AbilityRepository,
 ) : ViewModel() {
 
     private val message = MutableStateFlow<ShopMessage?>(null)
@@ -33,9 +40,9 @@ class CharacterShopViewModel(
     private var msgSeq = 0L
     private var busy = false                       // one purchase at a time: double taps can't pay twice
 
-    val ui: StateFlow<ShopUiState> = combine(repo.playerStats, characters.progress, message) { stats, progress, msg ->
+    val ui: StateFlow<ShopUiState> = combine(repo.playerStats, characters.progress, message, abilityRepo.abilities) { stats, progress, msg, abilities ->
         ShopUiState(
-            coins = stats?.coins ?: 0,
+            coins = stats?.coins ?: 0, diamonds = stats?.diamonds ?: 0, abilities = abilities,
             characters = catalog.characters.map { PlayerCharacter.from(it, progress) },
             message = msg,
         )
@@ -48,6 +55,27 @@ class CharacterShopViewModel(
     fun equip(id: String) {
         viewModelScope.launch {
             if (characters.equip(id)) show("${nameOf(id)} equipped", isError = false)
+        }
+    }
+
+    /** Coins: buy / upgrade an ability (Lv. 0..5). */
+    fun upgradeAbility(type: AbilityType) = abilityAction(type) { abilityRepo.upgrade(type) }
+
+    /** Diamonds: +1 stored charge of this ability. */
+    fun buyAbilityCharge(type: AbilityType) = abilityAction(type) { abilityRepo.buyCharge(type) }
+
+    private fun abilityAction(type: AbilityType, action: suspend () -> AbilityResult) {
+        if (busy) return
+        busy = true
+        viewModelScope.launch {
+            try {
+                when (val r = action()) {
+                    is AbilityResult.Success -> show("${type.title}: Lv. ${r.level}, ${r.diamondCharges} extra charge(s)", isError = false)
+                    is AbilityResult.NotEnoughCoins -> show("Not enough coins - you need ${r.missing} more.", isError = true)
+                    is AbilityResult.NotEnoughDiamonds -> show("Not enough diamonds - you need ${r.missing} more.", isError = true)
+                    AbilityResult.AlreadyMaxed -> show("${type.title} is already at MAX level.", isError = false)
+                }
+            } finally { busy = false }
         }
     }
 

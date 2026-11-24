@@ -250,6 +250,8 @@ private fun JourneyRewardBox(reward: JourneyReward?, stars: Int, r: DuelResult) 
                         Text(if (reward.bonusCoins > 0) "$label  •  +${reward.bonusCoins} bonus coins" else label,
                             color = Gold, fontWeight = FontWeight.Bold, fontSize = 16.sp, fontFamily = Serif)
                     }
+                    if (reward.diamonds > 0) Text("+${reward.diamonds} diamonds" + if (reward.multiplier > 1) "  (${reward.multiplier}x CEFR)" else "",
+                        color = Color(0xFF6FD3FF), fontWeight = FontWeight.Bold, fontSize = 14.sp, fontFamily = Serif)
                     reward.unlockedTitle?.let { Text("Unlocked: $it", color = Color(0xFF6BE36F), fontSize = 13.sp, fontFamily = Serif) }
                     if (reward.bonusCoins == 0) Text("Best: ${reward.bestStars}★. Beat it for bonus coins.", color = Cream.copy(alpha = 0.8f), fontSize = 12.sp)
                 }

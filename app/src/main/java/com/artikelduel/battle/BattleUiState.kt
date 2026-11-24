@@ -2,6 +2,8 @@ package com.artikelduel.battle
 
 import com.artikelduel.data.CategoryMetaEntity
 import com.artikelduel.data.JourneyReward
+import com.artikelduel.domain.AbilityType
+import com.artikelduel.domain.MeaningMode
 import com.artikelduel.domain.*
 import com.artikelduel.feedback.SpeechState
 
@@ -83,7 +85,17 @@ data class BattleUiState(
     val meaningLang: String = "bn",                                     // word-card meaning language: "bn" | "en" (lobby settings)
     val categoryMeta: Map<String, CategoryMetaEntity> = emptyMap(),   // category look from the sheet, by categoryKey()
     val journeyReward: JourneyReward? = null,   // set after a Journey stage result is stored (stars, bonus coins, unlock)
+
+    // premium abilities (empty list = the equipped hero cannot use them)
+    val abilities: List<AbilityUi> = emptyList(),
+    val diamonds: Int = 0,
+    val noDamageArmed: Boolean = false,                                 // next enemy hit is blocked
+    val doubleComboArmed: Boolean = false,                              // next correct answer counts x2 combo
+    val meaningRevealed: Boolean = false,                               // Meaning Reveal is active on THIS card
+    val meaningMode: MeaningMode = MeaningMode.BOTH,
+    val topUp: AbilityType? = null,                                     // "out of charges: buy one with diamonds?" prompt
 ) {
+    fun ability(type: AbilityType) = abilities.firstOrNull { it.type == type }
     /** Taps are accepted only between rounds; this is what makes rapid tapping safe. */
     val inputEnabled: Boolean
         get() = !loading && error == null && result == null && card != null && phase == BattlePhase.IDLE
@@ -91,4 +103,9 @@ data class BattleUiState(
     /** Focus bar = progress toward the next combo tier (x2 at 3, x3 at 6, x5 at 10). */
     val focusMax: Int get() = when { combo >= 6 -> 10; combo >= 3 -> 6; else -> 3 }
     val focus: Int get() = combo.coerceAtMost(focusMax)
+}
+
+/** One ability as the battle UI needs it: charges = free charges left this battle + diamond-bought stock. */
+data class AbilityUi(val type: AbilityType, val level: Int, val freeLeft: Int, val stock: Int) {
+    val charges: Int get() = freeLeft + stock
 }

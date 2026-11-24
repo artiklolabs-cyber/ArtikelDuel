@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Diamond
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -106,9 +107,14 @@ fun JourneyMapScreen(ui: JourneyUiState, vm: JourneyMapViewModel, onStart: (Duel
                     Text("Journey", fontSize = 30.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif, color = Gold)
                     Text("A1 · A2 · B1 · B2", fontSize = 14.sp, fontFamily = FontFamily.Serif, color = Gold.copy(alpha = 0.85f))
                 }
-                ImagePill(R.drawable.jm_star_on, "${ui.totalStars}/${ui.maxStars}")
-                Spacer(Modifier.width(6.dp))
-                ImagePill(R.drawable.jm_coin, "${ui.coins}")
+                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row {
+                        ImagePill(R.drawable.jm_star_on, "${ui.totalStars}/${ui.maxStars}")
+                        Spacer(Modifier.width(6.dp))
+                        ImagePill(R.drawable.jm_coin, "${ui.coins}")
+                    }
+                    DiamondPill(ui.diamonds)
+                }
                 Spacer(Modifier.width(12.dp))
             }
 
@@ -274,7 +280,14 @@ private fun ZoneBanner(h: MapItem.ZoneHeader, modifier: Modifier) {
         Text("ZONE ${zoneNumber(h.level)} · ${h.level}", color = tint, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold,
             fontFamily = FontFamily.Serif, letterSpacing = 1.sp)
         Image(painterResource(R.drawable.jm_divider), null, Modifier.width(150.dp), contentScale = ContentScale.FillWidth)
-        Text("${h.stages} stages + boss · ★ ${h.stars}/${h.maxStars}", color = Cream.copy(alpha = 0.8f), fontSize = 11.sp)
+        Text("${h.stages} stages + boss · ★ ${h.stars}/${h.maxStars}" + if (h.multiplier > 1) " · ${h.multiplier}x rewards" else "",
+            color = Cream.copy(alpha = 0.8f), fontSize = 11.sp)
+        h.gate?.takeIf { it.totalFreeMaxStars > 0 }?.let { g ->
+            // 80% free-category star gate: progress toward the requirement that opens the boss gate / next level
+            Text(if (g.isNextLevelUnlocked) "Free ★ ${g.earnedFreeStars}/${g.required80PercentStars} (80%) · gate open"
+                 else "Free ★ ${g.earnedFreeStars}/${g.required80PercentStars} (80%) · need ${g.starsRemaining} more",
+                color = if (g.isNextLevelUnlocked) Color(0xFF6BE36F) else Color(0xFFF59E3D), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+        }
     }
 }
 
@@ -430,6 +443,17 @@ private fun JourneyBackground() {
 
 /** Header counter: artwork icon + value (stars collected, coins). */
 @Composable
+private fun DiamondPill(count: Int) {
+    val shape = RoundedCornerShape(50)
+    Row(Modifier.clip(shape).background(Color.Black.copy(alpha = 0.55f)).border(1.dp, Color(0xFF3E7FA0), shape)
+        .padding(start = 6.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        Icon(Icons.Filled.Diamond, null, tint = Color(0xFF6FD3FF), modifier = Modifier.size(20.dp))
+        Text("$count", fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif, color = Cream, maxLines = 1)
+    }
+}
+
+@Composable
 private fun ImagePill(res: Int, text: String) {
     val shape = RoundedCornerShape(50)
     Row(Modifier.clip(shape).background(Color.Black.copy(alpha = 0.55f)).border(1.dp, Color(0xFF8A5A22), shape)
@@ -477,7 +501,7 @@ private fun LevelPreview(st: JourneyNodeState, onStart: () -> Unit) {
                 Text("BEST", fontSize = 10.sp, color = C.Muted, letterSpacing = 1.sp, fontWeight = FontWeight.SemiBold)
                 StarRow(st.stars)
             }
-            InfoTile("Coins", "+${e.reward}", Modifier.weight(1f))
+            InfoTile("Coins", "+${e.reward * JourneyRewards.multiplier(n.level)}", Modifier.weight(1f))
         }
 
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(C.CardDeep)
@@ -493,6 +517,10 @@ private fun LevelPreview(st: JourneyNodeState, onStart: () -> Unit) {
                 "+${JourneyRewards.PER_NEW_STAR} per new star, +${JourneyRewards.FIRST_THREE_STAR} for your first 3★.",
             fontSize = 12.sp, color = C.Muted,
         )
+        JourneyRewards.multiplier(n.level).let { m ->
+            if (m > 1) Text("CEFR ${n.level}: ${m}x coins and diamonds on this stage.", fontSize = 12.sp, color = C.Amber, fontWeight = FontWeight.SemiBold)
+        }
+        Text("1 star = 1 diamond (x${JourneyRewards.multiplier(n.level)}), only for NEW stars.", fontSize = 11.sp, color = C.Muted)
         Text("★ win   ★★ 75%+ accuracy or half HP left   ★★★ 90%+ accuracy, fast or clean", fontSize = 11.sp, color = C.Muted)
 
         Button(onStart, Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(14.dp),
@@ -504,10 +532,10 @@ private fun LevelPreview(st: JourneyNodeState, onStart: () -> Unit) {
     }
 }
 
-/** Small gold PREMIUM marker (cosmetic for now). */
+/** Small gold MEMBER marker (cosmetic for now: Member categories stay playable). */
 @Composable
 private fun PremiumTag() {
-    Text("PREMIUM", color = Color(0xFFFFD84D), fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.8.sp,
+    Text("MEMBER", color = Color(0xFFFFD84D), fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.8.sp,
         modifier = Modifier.padding(top = 2.dp).clip(RoundedCornerShape(50)).border(1.dp, Color(0xFFFFD84D).copy(alpha = 0.7f), RoundedCornerShape(50))
             .padding(horizontal = 6.dp, vertical = 1.dp))
 }

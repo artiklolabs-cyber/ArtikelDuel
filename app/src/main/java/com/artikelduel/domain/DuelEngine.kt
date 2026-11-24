@@ -53,6 +53,18 @@ class DuelEngine(private val config: DuelConfig, cards: List<DuelCard>) {
         if (choiceId == card.correctChoiceId) resolveHit(s, card) else resolveMiss(s, card, choiceId)
     }
 
+    /** Ability hooks (host checks charges). Only while a question is open and not already armed. */
+    fun armNoDamage(): Boolean {
+        val s = _state.value
+        if (s.phase != Phase.Question || s.noDamageArmed) return false
+        _state.value = s.copy(noDamageArmed = true); return true
+    }
+    fun armDoubleCombo(): Boolean {
+        val s = _state.value
+        if (s.phase != Phase.Question || s.doubleComboArmed) return false
+        _state.value = s.copy(doubleComboArmed = true); return true
+    }
+
     fun revealHint() {
         if (!config.modifier.hintsEnabled) return
         _state.update { if (it.phase == Phase.Question) it.copy(hintRevealed = true) else it }
@@ -73,7 +85,7 @@ class DuelEngine(private val config: DuelConfig, cards: List<DuelCard>) {
 
     private fun resolveHit(s: DuelState, card: DuelCard) {
         val quick = s.cardTimeLeftMs >= s.cardTimeTotalMs * 0.6
-        val combo = s.combo + 1
+        val combo = s.combo + if (s.doubleComboArmed) 2 else 1          // Double Combo: this answer counts twice
         val mult = comboMultiplier(combo)
         val baseDmg = (BASE_DAMAGE * mult * (if (quick) 1.5 else 1.0)).roundToInt()   // level-neutral: keeps scores comparable
         // hero power = tier x level; the hero's combo bonus only applies once the combo multiplier is above x1
@@ -83,12 +95,12 @@ class DuelEngine(private val config: DuelConfig, cards: List<DuelCard>) {
         val absorbed = minOf(s.enemyShield, eff)
         val shield = s.enemyShield - absorbed
         val hp = (s.enemyHp - (eff - absorbed) / factor).coerceAtLeast(0)
-        val heal = if (combo % 5 == 0) HEAL_EVERY_5 else 0
+        val heal = if (combo / 5 > s.combo / 5) HEAL_EVERY_5 else 0      // crossing a multiple of 5 (also when x2 skips it)
         _state.value = s.copy(
             phase = Phase.Feedback,
             enemyHp = hp, enemyShield = shield,
             playerHp = minOf(s.playerMaxHp, s.playerHp + heal),
-            combo = combo, maxCombo = maxOf(s.maxCombo, combo),
+            combo = combo, maxCombo = maxOf(s.maxCombo, combo), doubleComboArmed = false,
             score = s.score + (baseDmg * 10 * config.modifier.scoreMultiplier).roundToInt(),
             answered = s.answered + 1, correct = s.correct + 1,
             quickHits = s.quickHits + if (quick) 1 else 0,
@@ -104,15 +116,16 @@ class DuelEngine(private val config: DuelConfig, cards: List<DuelCard>) {
     private fun resolveMiss(s: DuelState, card: DuelCard, chosen: String?) {
         val gain = if (s.intent == EnemyIntent.Guard) minOf(GUARD_SHIELD_GAIN, config.enemy.maxShield - s.enemyShield) else 0
         queue.add(minOf(3, queue.size), card)
+        val dmg = if (s.noDamageArmed) 0 else s.intentDamage            // No Damage: the hit is blocked (and the shield is used up)
         _state.value = s.copy(
-            phase = Phase.Feedback,
-            playerHp = (s.playerHp - s.intentDamage).coerceAtLeast(0),
+            phase = Phase.Feedback, noDamageArmed = false,
+            playerHp = (s.playerHp - dmg).coerceAtLeast(0),
             enemyShield = s.enemyShield + gain,
             combo = 0,
             answered = s.answered + 1,
             missed = if (s.missed.any { it.id == card.id }) s.missed else s.missed + card,
             hintRevealed = true,   // post-answer learning reveal; not a "hint", so shown even in Hardcore
-            lastEvent = DuelEvent.PlayerHit(++seq, s.intentDamage, chosen == null, chosen, card.correctChoiceId, s.intent, gain),
+            lastEvent = DuelEvent.PlayerHit(++seq, dmg, chosen == null, chosen, card.correctChoiceId, s.intent, gain),
         )
     }
 

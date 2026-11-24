@@ -35,6 +35,8 @@ import com.artikelduel.data.MIGRATION_1_2
 import com.artikelduel.data.MIGRATION_2_3
 import com.artikelduel.data.MIGRATION_3_4
 import com.artikelduel.data.MIGRATION_4_5
+import com.artikelduel.data.MIGRATION_5_6
+import com.artikelduel.data.AbilityRepository
 import com.artikelduel.data.SheetSyncRepository
 import com.artikelduel.domain.*
 import com.artikelduel.feedback.SpeechHelper
@@ -69,12 +71,13 @@ import java.util.Locale
 class DuelModule(context: Context, pack: ContentPack? = null) {
     private val appContext = context.applicationContext
     private val db = Room.databaseBuilder(appContext, DuelDatabase::class.java, "artikel_duel.db")
-        .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+        .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
         .build()
     val sync = SheetSyncRepository(appContext, db)
     val repository = DuelRepository(db, pack ?: GermanNounPack(db.nounDao(), sync::ensureSeeded))
     val characters = CharacterRepository(db)
     val journey = JourneyRepository(db)
+    val abilities = AbilityRepository(db)
     private val battlePrefs = BattlePrefs(appContext)         // sound + auto-read, shared by lobby settings and battle
     private val catalog = SpriteCatalog(SpriteResolver(appContext))
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -101,7 +104,7 @@ class DuelModule(context: Context, pack: ContentPack? = null) {
         viewModelFactory { initializer { MissionsViewModel(missionRepository, pvp) } }
 
     fun shopFactory() =
-        viewModelFactory { initializer { CharacterShopViewModel(repository, characters, catalog) } }
+        viewModelFactory { initializer { CharacterShopViewModel(repository, characters, catalog, abilities) } }
 
     fun journeyFactory() =
         viewModelFactory { initializer { JourneyMapViewModel(repository, journey, sync) } }
@@ -115,6 +118,7 @@ class DuelModule(context: Context, pack: ContentPack? = null) {
                     battlePrefs,
                     onFinished,
                     missions,
+                    abilities,
                 )
             }
         }

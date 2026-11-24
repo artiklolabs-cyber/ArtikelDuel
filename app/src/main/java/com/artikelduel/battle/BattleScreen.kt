@@ -1,5 +1,6 @@
 package com.artikelduel.battle
 
+import com.artikelduel.domain.AbilityType
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -116,6 +117,15 @@ private fun BattleArena(ui: BattleUiState, vm: BattleViewModel, onLeaveRequest: 
             CenterPanel(ui, vm, Modifier.align(Alignment.TopCenter).width(centerW).fillMaxHeight())
             PlayerHud(ui, vm, Modifier.align(Alignment.TopStart).padding(start = 40.dp, top = 2.dp).width(hudW))
             EnemyHud(ui, Modifier.align(Alignment.TopEnd).padding(end = 40.dp, top = 2.dp).width(hudW))
+            // premium abilities in the bottom corners (only when the equipped hero can use them)
+            ui.ability(AbilityType.NO_DAMAGE)?.let {
+                AbilityButton(AbilityType.NO_DAMAGE, it.charges, ui.noDamageArmed, ui.inputEnabled,
+                    Modifier.align(Alignment.BottomStart).padding(start = 44.dp, bottom = 6.dp)) { vm.useAbility(AbilityType.NO_DAMAGE) }
+            }
+            ui.ability(AbilityType.MEANING_REVEAL)?.let {
+                AbilityButton(AbilityType.MEANING_REVEAL, it.charges, ui.meaningRevealed, ui.inputEnabled,
+                    Modifier.align(Alignment.BottomEnd).padding(end = 44.dp, bottom = 6.dp)) { vm.useAbility(AbilityType.MEANING_REVEAL) }
+            }
             IconButton(onLeaveRequest, Modifier.align(Alignment.TopStart).size(40.dp)) {
                 Icon(Icons.Filled.Close, "Leave duel", tint = C.Text)
             }
@@ -163,6 +173,7 @@ private fun BattleArena(ui: BattleUiState, vm: BattleViewModel, onLeaveRequest: 
                 }
             }
         }
+        AbilityTopUpDialog(ui, vm)
         BattleSummary(ui, vm, onExit)
     }
 }

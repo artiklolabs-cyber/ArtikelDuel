@@ -61,7 +61,20 @@ data class PlayerStatsEntity(
     val coins: Int = 0, val xp: Int = 0, val highScore: Int = 0,
     val duels: Int = 0, val bestCombo: Int = 0,
     @ColumnInfo(defaultValue = "0") val eventTickets: Int = 0,      // Weekend PvP tickets (mission rewards)
+    @ColumnInfo(defaultValue = "0") val diamonds: Int = 0,          // 1 per new Journey star (x CEFR multiplier)
 )
+
+/** One row per ability: level 0..5 and the diamond-bought stock of extra charges. */
+@Entity(tableName = "ability_progress")
+data class AbilityProgressEntity(@PrimaryKey val id: String, val level: Int, val diamondCharges: Int)
+
+@Dao
+interface AbilityDao {
+    @Query("SELECT * FROM ability_progress") fun observeAll(): Flow<List<AbilityProgressEntity>>
+    @Query("SELECT * FROM ability_progress") suspend fun all(): List<AbilityProgressEntity>
+    @Query("SELECT * FROM ability_progress WHERE id = :id") suspend fun find(id: String): AbilityProgressEntity?
+    @Upsert suspend fun upsert(e: AbilityProgressEntity)
+}
 
 /** One row per UNLOCKED hero (row present = unlocked). The starter hero is implicit, see CharacterRepository. */
 @Entity(tableName = "character_progress")
@@ -135,9 +148,9 @@ data class EquippedCharacterEntity(@PrimaryKey val slot: Int = 0, val characterI
         NounEntity::class, WeaknessEntity::class, PlayerStatsEntity::class,
         CharacterProgressEntity::class, EquippedCharacterEntity::class,
         JourneyProgressEntity::class, SyncMetaEntity::class, CategoryMetaEntity::class,
-        MissionEntity::class,
+        MissionEntity::class, AbilityProgressEntity::class,
     ],
-    version = 5, exportSchema = false,
+    version = 6, exportSchema = false,
 )
 abstract class DuelDatabase : RoomDatabase() {
     abstract fun nounDao(): NounDao
@@ -148,6 +161,7 @@ abstract class DuelDatabase : RoomDatabase() {
     abstract fun syncMetaDao(): SyncMetaDao
     abstract fun categoryMetaDao(): CategoryMetaDao
     abstract fun missionDao(): MissionDao
+    abstract fun abilityDao(): AbilityDao
 }
 
 /** v1 -> v2: adds hero progression. Existing coins / weaknesses / nouns are untouched. */
@@ -192,5 +206,13 @@ val MIGRATION_4_5 = object : Migration(4, 5) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("CREATE TABLE IF NOT EXISTS `missions` (`id` TEXT NOT NULL, `type` TEXT NOT NULL, `kind` TEXT NOT NULL, `target` INTEGER NOT NULL, `progress` INTEGER NOT NULL, `rewardCoins` INTEGER NOT NULL, `rewardTickets` INTEGER NOT NULL, `claimed` INTEGER NOT NULL, `resetAt` INTEGER NOT NULL, PRIMARY KEY(`id`))")
         db.execSQL("ALTER TABLE `player_stats` ADD COLUMN `eventTickets` INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
+/** v5 -> v6: diamonds balance + ability levels / diamond charges. Everything else is untouched. */
+val MIGRATION_5_6 = object : Migration(5, 6) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `player_stats` ADD COLUMN `diamonds` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("CREATE TABLE IF NOT EXISTS `ability_progress` (`id` TEXT NOT NULL, `level` INTEGER NOT NULL, `diamondCharges` INTEGER NOT NULL, PRIMARY KEY(`id`))")
     }
 }

@@ -48,6 +48,9 @@ object JourneyRewards {
         return coins
     }
 
+    /** CEFR reward multiplier: A1 x1, A2 x2, B1 x3, B2 x4 (coins and diamonds of Journey stages). */
+    fun multiplier(level: String): Int = when (level) { "A2" -> 2; "B1" -> 3; "B2" -> 4; else -> 1 }
+
     /** Most a node can ever pay in bonus (shown in the preview sheet). */
     fun maxBonus(isBoss: Boolean) = bonus(0, 3, isBoss)
 }

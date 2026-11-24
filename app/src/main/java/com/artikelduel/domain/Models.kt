@@ -221,6 +221,8 @@ data class DuelState(
     val correctIds: Set<Long> = emptySet(),
     val lastEvent: DuelEvent? = null,
     val result: DuelResult? = null,
+    val noDamageArmed: Boolean = false,            // ability: the next enemy hit is blocked
+    val doubleComboArmed: Boolean = false,         // ability: the next correct answer counts as x2 combo
 ) {
     val multiplier: Int get() = comboMultiplier(combo)
 }

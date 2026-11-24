@@ -41,6 +41,10 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.drawscope.Stroke
 import com.artikelduel.R
+import com.artikelduel.battle.abilityIcon
+import com.artikelduel.domain.AbilityProgress
+import com.artikelduel.domain.AbilityType
+import androidx.compose.material.icons.filled.Diamond
 import com.artikelduel.battle.SpriteMetrics
 import com.artikelduel.domain.CharacterRules
 import com.artikelduel.ui.DuelColors as C
@@ -75,13 +79,19 @@ fun CharacterShopScreen(ui: ShopUiState, vm: CharacterShopViewModel, onBack: () 
                     Text("Heroes", fontSize = 30.sp, fontWeight = FontWeight.Bold, fontFamily = Serif, color = Gold)
                     Text("Shop & Upgrade · max Lv. ${CharacterRules.MAX_LEVEL}", fontSize = 14.sp, fontFamily = Serif, color = Gold.copy(alpha = 0.85f))
                 }
-                CoinChip(ui.coins)
+                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    CoinChip(ui.coins)
+                    DiamondChip(ui.diamonds)
+                }
             }
             LazyColumn(
                 Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 96.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                item("abilities") {
+                    AbilitiesCard(ui, onUpgrade = vm::upgradeAbility, onBuyCharge = vm::buyAbilityCharge)
+                }
                 items(ui.characters, key = { it.id }) { c ->
                     HeroCard(c, ui.coins, onUnlock = { vm.unlock(c.id) }, onLevelUp = { vm.levelUp(c.id) }, onEquip = { vm.equip(c.id) })
                 }
@@ -132,7 +142,9 @@ private fun HeroCard(c: PlayerCharacter, coins: Int, onUnlock: () -> Unit, onLev
                 drawRoundRect(Gold.copy(alpha = 0.20f), cornerRadius = r, style = Stroke(8.dp.toPx()))
             } else Modifier)
             .clip(shape).background(Color.Black.copy(alpha = 0.58f))
-            .border(if (c.equipped) 2.dp else 1.2.dp, if (c.equipped) Gold else EdgeGold.copy(alpha = 0.75f), shape).padding(14.dp),
+            .border(if (c.equipped) 2.dp else 1.2.dp, if (c.equipped) Gold else EdgeGold.copy(alpha = 0.75f), shape)
+            .clickable(enabled = c.unlocked && !c.equipped, role = Role.Button, onClick = onEquip)       // tap a hero = select it
+            .padding(14.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Portrait(c)
@@ -223,17 +235,10 @@ private fun Actions(c: PlayerCharacter, coins: Int, onUnlock: () -> Unit, onLeve
             !c.unlocked -> PriceButton("Unlock", c.unlockPrice, coins, onUnlock)
             c.nextLevelCost != null -> PriceButton("Level up", c.nextLevelCost!!, coins, onLevelUp)
         }
-        if (c.unlocked) {
-            if (c.equipped) {
-                Row(Modifier.height(30.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Icon(Icons.Filled.Check, null, tint = Gold, modifier = Modifier.size(20.dp))
-                    Text("In battle", color = Gold, fontSize = 17.sp, fontFamily = Serif, fontWeight = FontWeight.SemiBold)
-                }
-            } else {
-                OutlinedButton(onEquip, Modifier.fillMaxWidth().height(42.dp), shape = RoundedCornerShape(50),
-                    border = BorderStroke(1.6.dp, Gold), contentPadding = PaddingValues(horizontal = 10.dp)) {
-                    Text("Equip", color = Gold, fontWeight = FontWeight.Bold, fontFamily = Serif, fontSize = 18.sp)
-                }
+        if (c.unlocked && c.equipped) {
+            Row(Modifier.height(30.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Icon(Icons.Filled.Check, null, tint = Gold, modifier = Modifier.size(20.dp))
+                Text("In battle", color = Gold, fontSize = 17.sp, fontFamily = Serif, fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -258,6 +263,76 @@ private fun PriceButton(label: String, cost: Int, coins: Int, onClick: () -> Uni
             Spacer(Modifier.width(6.dp))
             Text("$cost", fontWeight = FontWeight.Bold, fontFamily = Serif, fontSize = 20.sp, color = if (affordable) Cream else Cream.copy(alpha = 0.7f))
         }
-        if (!affordable) Text("Need ${cost - coins} more coins", fontSize = 15.sp, fontFamily = Serif, color = C.Danger)
+    }
+}
+
+@Composable
+private fun DiamondChip(count: Int) {
+    val shape = RoundedCornerShape(50)
+    Row(
+        Modifier.clip(shape).background(Color.Black.copy(alpha = 0.55f)).border(1.2.dp, Color(0xFF3E7FA0), shape).padding(start = 8.dp, end = 14.dp, top = 3.dp, bottom = 3.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(Icons.Filled.Diamond, "Diamonds", tint = Color(0xFF6FD3FF), modifier = Modifier.size(22.dp))
+        Text("$count", fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = Serif, color = Cream)
+    }
+}
+
+/** The three premium abilities: level pips (free charges per battle), coin upgrade, and a diamond top-up for one extra charge. */
+@Composable
+private fun AbilitiesCard(ui: ShopUiState, onUpgrade: (AbilityType) -> Unit, onBuyCharge: (AbilityType) -> Unit) {
+    val shape = RoundedCornerShape(20.dp)
+    Column(
+        Modifier.fillMaxWidth().clip(shape).background(Color.Black.copy(alpha = 0.58f)).border(1.2.dp, EdgeGold.copy(alpha = 0.75f), shape).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text("Premium Abilities", fontSize = 22.sp, fontWeight = FontWeight.Bold, fontFamily = Serif, color = Gold)
+        Text("For the 3 premium heroes. Level = free uses per battle; diamonds add extra uses.", fontSize = 13.sp, fontFamily = Serif, color = Cream.copy(alpha = 0.75f))
+        AbilityType.entries.forEach { type ->
+            val p = ui.abilities.firstOrNull { it.type == type } ?: AbilityProgress(type)
+            AbilityRow(p, ui.coins, ui.diamonds, onUpgrade = { onUpgrade(type) }, onBuyCharge = { onBuyCharge(type) })
+        }
+    }
+}
+
+@Composable
+private fun AbilityRow(p: AbilityProgress, coins: Int, diamonds: Int, onUpgrade: () -> Unit, onBuyCharge: () -> Unit) {
+    val type = p.type
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Icon(abilityIcon(type), null, tint = Gold, modifier = Modifier.size(28.dp))
+            Column(Modifier.weight(1f)) {
+                Text(type.title, fontSize = 19.sp, fontWeight = FontWeight.Bold, fontFamily = Serif, color = Cream)
+                Text(type.blurb, fontSize = 12.sp, fontFamily = Serif, color = Cream.copy(alpha = 0.7f))
+            }
+            Text(if (p.level == 0) "Not owned" else "Lv. ${p.level} · ${p.level}/battle", fontSize = 13.sp, fontFamily = Serif, color = if (p.level == 0) Cream.copy(alpha = 0.6f) else Gold)
+        }
+        LevelPips(p.level, Gold)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val cost = p.nextCoinCost
+            AbilityButton(
+                if (cost == null) "MAX" else (if (p.level == 0) "Buy " else "Lv. ${p.level + 1} ") + "%,d".format(cost),
+                R.drawable.jm_coin, null, enabled = cost != null, affordable = cost == null || coins >= cost,
+                modifier = Modifier.weight(1.4f), onClick = onUpgrade)
+            AbilityButton("+1 · ${type.diamondCost}", null, Icons.Filled.Diamond, enabled = true, affordable = diamonds >= type.diamondCost,
+                modifier = Modifier.weight(1f), onClick = onBuyCharge)
+        }
+        if (p.diamondCharges > 0) Text("Extra charges stored: ${p.diamondCharges}", fontSize = 12.sp, fontFamily = Serif, color = Color(0xFF6FD3FF))
+    }
+}
+
+@Composable
+private fun AbilityButton(text: String, coinRes: Int?, icon: androidx.compose.ui.graphics.vector.ImageVector?, enabled: Boolean, affordable: Boolean,
+                          modifier: Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(50)
+    val edge = if (affordable && enabled) Gold else EdgeGold.copy(alpha = 0.5f)
+    Row(
+        modifier.height(40.dp).clip(shape).background(Color(0xFF1B1006)).border(1.5.dp, edge, shape)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+    ) {
+        if (coinRes != null) { Image(painterResource(coinRes), null, Modifier.size(20.dp)); Spacer(Modifier.width(6.dp)) }
+        if (icon != null) { Icon(icon, null, tint = Color(0xFF6FD3FF), modifier = Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)) }
+        Text(text, fontSize = 15.sp, fontWeight = FontWeight.Bold, fontFamily = Serif, color = if (affordable) Cream else Cream.copy(alpha = 0.55f))
     }
 }
