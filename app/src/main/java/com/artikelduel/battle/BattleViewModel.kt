@@ -224,8 +224,8 @@ class BattleViewModel(
         startJob = viewModelScope.launch {
             // Resolve the hero first: its sprite set + level decide this duel's damage and max HP.
             val progress = characters.current()
-            val heroId = characterId?.takeIf { progress.isUnlocked(it) } ?: progress.equippedId
-            val hero = catalog.character(heroId)
+            val pickedId = characterId?.takeIf { progress.isUnlocked(it) } ?: progress.equippedId
+            val hero = catalog.character(pickedId)
             val level = progress.levelOf(hero.id) ?: 1
             _ui.update { it.copy(player = hero, playerLevel = level, categoryMeta = repo.categoryMeta()) }
             heroId = hero.id; heroLevel = level
