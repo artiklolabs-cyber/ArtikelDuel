@@ -130,7 +130,7 @@ private fun BattleArena(ui: BattleUiState, vm: BattleViewModel, onLeaveRequest: 
         Box(Modifier.fillMaxSize().then(shakeMod)) {
             FighterSprite(
                 Side.Player, ui.player.sprites, ui.playerPose, ui.playerLunging, ui.playerDown, ui.hit,
-                ui.player.accent, cW, cH, lungeDistance = w * 0.07f, modifier = Modifier.offset(pLeft, pTop))
+                ui.player.accent, cW, cH, lungeDistance = w * 0.07f, shieldUp = ui.playerShield, modifier = Modifier.offset(pLeft, pTop))
             FighterSprite(
                 Side.Enemy, ui.enemyAsset.sprites, ui.enemyPose, ui.enemyLunging, ui.enemyDown, ui.hit,
                 ui.enemyAsset.accent, ecW, ecH, lungeDistance = w * 0.07f, modifier = Modifier.offset(eLeft, eTop))
@@ -142,7 +142,7 @@ private fun BattleArena(ui: BattleUiState, vm: BattleViewModel, onLeaveRequest: 
                 accent = if (fromEnemy) ui.enemyAsset.accent else ui.player.accent)
             val hitPlayer = ui.hit?.target == Side.Player
             ImpactBurst(ui.hit, at = if (hitPlayer) playerChest else enemyChest,
-                tint = if (hitPlayer) C.Danger else C.Amber)
+                tint = if (hitPlayer && ui.hit?.shieldBreak != true) C.Danger else C.Amber)
 
             ui.floats.forEach { f ->
                 key(f.id) { FloatingNumber(f, if (f.side == Side.Enemy) enemyHead else playerHead, vm::onFloatExpired) }

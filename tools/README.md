@@ -17,3 +17,11 @@ into `SpriteMetrics` in `battle/BattleAssets.kt`.
 
 Add a hero/enemy: bake the 3 PNGs, then add one line in `SpriteCatalog` (heroes) or an `Enemy` entry in `domain/Models.kt`
 (enemy sprites are found automatically from `Enemy.id`).
+
+## Animated hero (Sovereign Solblade / Obsidian Knight)
+`bake_solblade.py` turns the animated art pack (`obsidian_knight_{idle,slash,hit,shield,shield_hold}.webp`) into
+sprite sheets (`solblade_anim_*.webp`), the three static poses for hero cards, and `battle/SolbladeAnimData.kt`.
+Idle and slash are flipped so the hero faces right. `SOLBLADE_Q` (default 0.62; the shipped build used 0.56) trades sharpness for memory.
+```
+python tools/bake_solblade.py path/to/art_pack
+```

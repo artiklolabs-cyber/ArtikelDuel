@@ -47,6 +47,7 @@ fun FighterSprite(
     canvasWidth: Dp,
     canvasHeight: Dp,
     lungeDistance: Dp,
+    shieldUp: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val dir = if (side == Side.Player) 1f else -1f                 // +x = toward the opponent for the player
@@ -68,6 +69,7 @@ fun FighterSprite(
     val flash = remember { Animatable(0f) }
     LaunchedEffect(myHitId) {
         if (myHitId == null) return@LaunchedEffect
+        if (side == Side.Player && hit?.shieldBreak == true) return@LaunchedEffect      // blocked by the shield: no flash / recoil
         launch { flash.snapTo(1f); flash.animateTo(0f, tween(280)) }
         recoil.snapTo(1f)
         recoil.animateTo(0f, spring(dampingRatio = 0.4f, stiffness = Spring.StiffnessMedium))
@@ -93,11 +95,13 @@ fun FighterSprite(
         Box(
             Modifier.fillMaxSize().graphicsLayer {
                 // breathe from the feet, only while standing idle
-                if (pose == SpritePose.Idle && !down) scaleY = 1f + 0.014f * breathe
+                if (pose == SpritePose.Idle && !down && sprites.anim == null) scaleY = 1f + 0.014f * breathe   // animated heroes breathe in their sheets
                 transformOrigin = TransformOrigin(footFrac, SpriteMetrics.GROUND_FRAC)
             },
         ) {
-            Crossfade(targetState = pose, animationSpec = tween(70), label = "pose") { p ->
+            if (sprites.anim != null) {
+                AnimatedHeroSprite(sprites, pose, shieldUp, footFrac, { flash.value }, flashColor)
+            } else Crossfade(targetState = pose, animationSpec = tween(70), label = "pose") { p ->
                 val res = sprites.resFor(p)
                 if (res != 0) {
                     Image(
@@ -207,6 +211,7 @@ fun DamageVignette(hit: HitFx?, modifier: Modifier = Modifier) {
     val a = remember { Animatable(0f) }
     LaunchedEffect(hit?.id) {
         if (hit == null) return@LaunchedEffect
+        if (hit.target == Side.Player && hit.shieldBreak) { a.snapTo(0f); return@LaunchedEffect }   // blocked: no red flash
         a.snapTo(if (hit.target == Side.Player) 0.65f else if (hit.crit) 0.18f else 0f)
         a.animateTo(0f, tween(520))
     }

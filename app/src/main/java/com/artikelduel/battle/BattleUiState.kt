@@ -90,6 +90,7 @@ data class BattleUiState(
     val abilities: List<AbilityUi> = emptyList(),
     val diamonds: Int = 0,
     val noDamageArmed: Boolean = false,                                 // next enemy hit is blocked
+    val playerShield: Boolean = false,                                  // hero shield is up (set on No Damage, dropped when the hit is blocked)
     val doubleComboArmed: Boolean = false,                              // next correct answer counts x2 combo
     val meaningRevealed: Boolean = false,                               // Meaning Reveal is active on THIS card
     val meaningMode: MeaningMode = MeaningMode.BOTH,

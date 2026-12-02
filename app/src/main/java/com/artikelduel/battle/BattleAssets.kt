@@ -30,6 +30,8 @@ data class CharacterSpriteSet(
     @DrawableRes val idleRes: Int = 0,
     @DrawableRes val attackRes: Int = 0,
     @DrawableRes val hurtRes: Int = 0,
+    /** Frame-by-frame sheets (battle arena only). null = this hero uses the three static poses. */
+    val anim: HeroAnimSet? = null,
 ) {
     /** Falls back to idle when a pose is missing, and to 0 (placeholder) when idle is missing too. */
     @DrawableRes
@@ -132,5 +134,5 @@ class SpriteCatalog(private val resolver: SpriteResolver) {
     }
 
     private fun hero(id: String, name: String, accent: Long) =
-        CharacterAsset(id, name, resolver.set("player_$id"), Color(accent), price = CharacterRules.unlockCost(id))
+        CharacterAsset(id, name, resolver.set("player_$id").copy(anim = HeroAnimCatalog.forHero(id, resolver)), Color(accent), price = CharacterRules.unlockCost(id))
 }

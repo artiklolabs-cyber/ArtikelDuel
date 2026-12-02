@@ -136,6 +136,7 @@ class BattleViewModel(
             AbilityType.MEANING_REVEAL -> { _ui.update { it.copy(meaningRevealed = true) }; true }
         }
         if (ok && !fromStock) usedFree[type] = (usedFree[type] ?: 0) + 1
+        if (ok && type == AbilityType.NO_DAMAGE) _ui.update { it.copy(playerShield = true) }   // hero raises the shield
         refreshAbilities()
     }
 
@@ -219,6 +220,7 @@ class BattleViewModel(
                 correctChoiceId = null, wrongChoiceId = null, lastRoundCorrect = null, hintOpen = false,
                 combo = 0, multiplier = 1, score = 0,
                 abilities = emptyList(), noDamageArmed = false, doubleComboArmed = false, meaningRevealed = false, topUp = null,
+                playerShield = false,
             )
         }
         usedFree.clear()
@@ -381,6 +383,7 @@ class BattleViewModel(
         delay(BattleTiming.LUNGE_MS)
 
         val playerDown = after.playerHp <= 0
+        val blocked = ev.damage == 0 && _ui.value.playerShield          // No Damage shield absorbs this hit
         val floats = buildList {
             add(if (ev.damage == 0) float("BLOCKED", FloatKind.Shield, Side.Player, size) else float("-${ev.damage}", FloatKind.Hurt, Side.Player, size))
             if (ev.timedOut) add(float("TIME UP!", FloatKind.Info, Side.Player, size))
@@ -388,15 +391,18 @@ class BattleViewModel(
         }
         _ui.update {
             it.copy(
-                playerPose = SpritePose.Hurt, playerDown = playerDown,
-                hit = HitFx(fx, Side.Player, heavy, false),
+                playerPose = if (blocked) it.playerPose else SpritePose.Hurt, playerDown = playerDown,   // blocked: no hurt pose
+                hit = HitFx(fx, Side.Player, heavy && !blocked, blocked),
                 playerHp = after.playerHp, enemyShield = after.enemyShield, combo = 0, multiplier = 1,
                 floats = it.floats + floats,
             )
         }
-        _cues.tryEmit(BattleCue.Mistake)
+        _cues.tryEmit(if (blocked) BattleCue.ShieldBreak else BattleCue.Mistake)
         delay(BattleTiming.IMPACT_MS)
-        _ui.update { it.copy(enemyLunging = false, playerPose = if (playerDown) SpritePose.Hurt else SpritePose.Idle) }
+        _ui.update {
+            it.copy(enemyLunging = false, playerPose = if (playerDown) SpritePose.Hurt else SpritePose.Idle,
+                playerShield = if (blocked) false else it.playerShield)
+        }
         delay(BattleTiming.RETURN_MS)
         _ui.update { it.copy(enemyPose = SpritePose.Idle) }
     }
