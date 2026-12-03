@@ -1,5 +1,6 @@
 package com.artikelduel.battle
 
+import com.artikelduel.domain.AbilityRules
 import com.artikelduel.domain.AbilityType
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
@@ -126,11 +127,19 @@ private fun BattleArena(ui: BattleUiState, vm: BattleViewModel, onLeaveRequest: 
             }
         }
 
+        // the hero's own ability shows as an aura: shield (No Damage), glow (Meaning Reveal / Double Combo)
+        val abilityOn = when (AbilityRules.abilityOf(ui.player.id)) {
+            AbilityType.NO_DAMAGE -> ui.playerShield
+            AbilityType.MEANING_REVEAL -> ui.meaningRevealed
+            AbilityType.DOUBLE_COMBO -> ui.doubleComboArmed
+            null -> false
+        }
+
         // 3 ─ fighters + combat effects (shaken together with the world)
         Box(Modifier.fillMaxSize().then(shakeMod)) {
             FighterSprite(
                 Side.Player, ui.player.sprites, ui.playerPose, ui.playerLunging, ui.playerDown, ui.hit,
-                ui.player.accent, cW, cH, lungeDistance = w * 0.07f, shieldUp = ui.playerShield, modifier = Modifier.offset(pLeft, pTop))
+                ui.player.accent, cW, cH, lungeDistance = w * 0.07f, shieldUp = abilityOn, modifier = Modifier.offset(pLeft, pTop))
             FighterSprite(
                 Side.Enemy, ui.enemyAsset.sprites, ui.enemyPose, ui.enemyLunging, ui.enemyDown, ui.hit,
                 ui.enemyAsset.accent, ecW, ecH, lungeDistance = w * 0.07f, modifier = Modifier.offset(eLeft, eTop))

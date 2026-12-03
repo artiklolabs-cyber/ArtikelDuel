@@ -18,6 +18,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Download
+import android.graphics.BitmapFactory
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MonetizationOn
 import androidx.compose.material3.*
@@ -43,6 +49,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import com.artikelduel.R
 import com.artikelduel.domain.AbilityRules
 import androidx.compose.material.icons.filled.Diamond
+import com.artikelduel.battle.HeroPackStore
 import com.artikelduel.battle.SpriteMetrics
 import com.artikelduel.domain.CharacterRules
 import com.artikelduel.ui.DuelColors as C
@@ -88,7 +95,8 @@ fun CharacterShopScreen(ui: ShopUiState, vm: CharacterShopViewModel, onBack: () 
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 items(ui.characters, key = { it.id }) { c ->
-                    HeroCard(c, ui.coins, onUnlock = { vm.unlock(c.id) }, onLevelUp = { vm.levelUp(c.id) }, onEquip = { vm.equip(c.id) })
+                    HeroCard(c, ui.coins, ui.packs[c.id], onUnlock = { vm.unlock(c.id) }, onLevelUp = { vm.levelUp(c.id) }, onEquip = { vm.equip(c.id) },
+                        onDownload = { vm.downloadPack(c.id) })
                 }
             }
         }
@@ -126,7 +134,7 @@ private fun Banner(m: ShopMessage, onClick: () -> Unit) {
 }
 
 @Composable
-private fun HeroCard(c: PlayerCharacter, coins: Int, onUnlock: () -> Unit, onLevelUp: () -> Unit, onEquip: () -> Unit) {
+private fun HeroCard(c: PlayerCharacter, coins: Int, pack: HeroPackUi?, onUnlock: () -> Unit, onLevelUp: () -> Unit, onEquip: () -> Unit, onDownload: () -> Unit) {
     val accent = c.asset.accent
     val shape = RoundedCornerShape(20.dp)
     Row(
@@ -142,7 +150,7 @@ private fun HeroCard(c: PlayerCharacter, coins: Int, onUnlock: () -> Unit, onLev
             .padding(14.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Portrait(c)
+        Portrait(c, pack, onDownload)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Text(c.name, fontSize = 24.sp, fontWeight = FontWeight.Bold, fontFamily = Serif, color = Cream, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 27.sp)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -158,7 +166,7 @@ private fun HeroCard(c: PlayerCharacter, coins: Int, onUnlock: () -> Unit, onLev
 
 /** Idle sprite cropped around the body (the baked canvas is wide; the hero sits left of centre). */
 @Composable
-private fun Portrait(c: PlayerCharacter) {
+private fun Portrait(c: PlayerCharacter, pack: HeroPackUi?, onDownload: () -> Unit) {
     val imgW = PORTRAIT_H * SpriteMetrics.ASPECT
     val frac = ((imgW * PORTRAIT_CENTER - PORTRAIT_W / 2f) / (imgW - PORTRAIT_W)).coerceIn(0f, 1f)
     val gray = remember { ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }) }
@@ -170,7 +178,18 @@ private fun Portrait(c: PlayerCharacter) {
         contentAlignment = Alignment.Center,
     ) {
         val res = c.asset.sprites.idleRes
-        if (res != 0) {
+        val portraitFile = c.asset.sprites.portraitFile                   // downloaded pack: the new art
+        val downloaded by produceState<ImageBitmap?>(null, portraitFile) {
+            value = portraitFile?.let { f -> withContext(Dispatchers.IO) { runCatching { BitmapFactory.decodeFile(f.path)?.asImageBitmap() }.getOrNull() } }
+        }
+        val fresh = downloaded
+        if (fresh != null) {
+            Image(
+                fresh, c.name, Modifier.fillMaxSize(),
+                alignment = BiasAlignment(frac * 2f - 1f, 0f), contentScale = ContentScale.Crop,
+                alpha = if (c.unlocked) 1f else 0.5f, colorFilter = if (c.unlocked) null else gray,
+            )
+        } else if (res != 0) {
             Image(
                 painterResource(res), c.name, Modifier.fillMaxSize(),
                 alignment = BiasAlignment(frac * 2f - 1f, 0f), contentScale = ContentScale.Crop,
@@ -180,6 +199,37 @@ private fun Portrait(c: PlayerCharacter) {
             Text(c.name.take(1), fontSize = 40.sp, fontWeight = FontWeight.Bold, color = c.asset.accent)
         }
         if (!c.unlocked) Icon(Icons.Filled.Lock, "Locked", tint = Color.White, modifier = Modifier.size(34.dp))
+        if (pack != null) PackBadge(pack, onDownload, Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp))
+    }
+}
+
+/** On the portrait: "Download animation (4.5 MB)" -> progress -> check mark. Without the download the hero keeps its old static sprites. */
+@Composable
+private fun PackBadge(pack: HeroPackUi, onDownload: () -> Unit, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(50)
+    val mb = "%.1f MB".format(pack.sizeBytes / 1_000_000f)
+    when (val st = pack.state) {
+        HeroPackStore.State.Installed ->
+            Row(modifier.clip(shape).background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 8.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                Icon(Icons.Filled.Check, null, tint = Gold, modifier = Modifier.size(12.dp))
+                Text("Animated", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Gold)
+            }
+        is HeroPackStore.State.Downloading ->
+            Column(modifier.width(104.dp).clip(shape).background(Color.Black.copy(alpha = 0.7f)).padding(horizontal = 8.dp, vertical = 3.dp),
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("${(st.fraction * 100).toInt()}%", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Cream)
+                LinearProgressIndicator(progress = { st.fraction }, modifier = Modifier.fillMaxWidth().height(4.dp).clip(shape), color = Gold, trackColor = Color.White.copy(alpha = 0.18f))
+            }
+        else -> {
+            val failed = st is HeroPackStore.State.Failed
+            Row(modifier.clip(shape).background(Color.Black.copy(alpha = 0.72f)).border(1.2.dp, if (failed) C.Danger else Gold, shape)
+                .clickable(role = Role.Button, onClick = onDownload).padding(horizontal = 9.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Icon(Icons.Filled.Download, null, tint = if (failed) C.Danger else Gold, modifier = Modifier.size(15.dp))
+                Text(if (failed) "Retry · $mb" else "Animation · $mb", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Cream, maxLines = 1)
+            }
+        }
     }
 }
 

@@ -24,6 +24,7 @@ import androidx.room.Room
 import com.artikelduel.battle.BattleRoute
 import com.artikelduel.battle.BattlePrefs
 import com.artikelduel.battle.BattleViewModel
+import com.artikelduel.battle.HeroPackStore
 import com.artikelduel.battle.SpriteCatalog
 import com.artikelduel.battle.SpriteResolver
 import com.artikelduel.data.CharacterRepository
@@ -87,7 +88,8 @@ class DuelModule(context: Context, pack: ContentPack? = null) {
     /** Real-money purchases: swap this placeholder for the Google Play Billing gateway later. */
     val billing: PurchaseGateway = PlayStoreBillingPlaceholder()
     private val battlePrefs = BattlePrefs(appContext)         // sound + auto-read, shared by lobby settings and battle
-    private val catalog = SpriteCatalog(SpriteResolver(appContext))
+    private val heroPacks = HeroPackStore(appContext)            // downloadable hero animations (Heroes page)
+    private val catalog = SpriteCatalog(SpriteResolver(appContext), heroPacks)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     /** Daily / Weekly missions, coins + Event Tickets (Room). [missions] is the gameplay hook used by the battle. */
@@ -115,7 +117,7 @@ class DuelModule(context: Context, pack: ContentPack? = null) {
         viewModelFactory { initializer { StoreViewModel(repository, abilities, storeRepository, billing) } }
 
     fun shopFactory() =
-        viewModelFactory { initializer { CharacterShopViewModel(repository, characters, catalog, abilities) } }
+        viewModelFactory { initializer { CharacterShopViewModel(repository, characters, catalog, abilities, heroPacks) } }
 
     fun journeyFactory() =
         viewModelFactory { initializer { JourneyMapViewModel(repository, journey, sync) } }

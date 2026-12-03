@@ -32,6 +32,8 @@ data class CharacterSpriteSet(
     @DrawableRes val hurtRes: Int = 0,
     /** Frame-by-frame sheets (battle arena only). null = this hero uses the three static poses. */
     val anim: HeroAnimSet? = null,
+    /** Static idle on the shared canvas from a downloaded pack (hero card only). null = use [idleRes]. */
+    val portraitFile: java.io.File? = null,
 ) {
     /** Falls back to idle when a pose is missing, and to 0 (placeholder) when idle is missing too. */
     @DrawableRes
@@ -88,9 +90,15 @@ class SpriteResolver(context: Context) {
 }
 
 /** Maps game data to sprite assets. Add a hero/enemy = add 3 drawables + one line here. */
-class SpriteCatalog(private val resolver: SpriteResolver) {
+class SpriteCatalog(private val resolver: SpriteResolver, private val packs: HeroPackStore? = null) {
 
-    val characters: List<CharacterAsset> = listOf(
+    /** Every hero. Animations / portraits of downloaded packs are looked up on each access, so a fresh download shows up at once. */
+    val characters: List<CharacterAsset> get() = base.map(::withPack)
+
+    private fun withPack(a: CharacterAsset): CharacterAsset =
+        a.copy(sprites = a.sprites.copy(anim = HeroAnimCatalog.forHero(a.id, resolver, packs), portraitFile = packs?.portraitFile(a.id)))
+
+    private val base: List<CharacterAsset> = listOf(
         hero("obsidian_blade", "Obsidian Blade", 0xFFE88D2A),
         hero("shadow_striker", "Shadow Striker", 0xFFF59E3D),
         hero("ember_weaver", "Ember Weaver", 0xFFFF7043),
@@ -108,7 +116,7 @@ class SpriteCatalog(private val resolver: SpriteResolver) {
     )
 
     fun character(id: String?): CharacterAsset =
-        characters.firstOrNull { it.id == id && it.unlocked } ?: characters.first()
+        withPack(base.firstOrNull { it.id == id && it.unlocked } ?: base.first())
 
     private val enemyAccent = mapOf(
         "artikel_scout" to 0xFFE0524C, "gender_trickster" to 0xFFF77AA3, "kasus_warden" to 0xFFB08D57,
@@ -134,5 +142,5 @@ class SpriteCatalog(private val resolver: SpriteResolver) {
     }
 
     private fun hero(id: String, name: String, accent: Long) =
-        CharacterAsset(id, name, resolver.set("player_$id").copy(anim = HeroAnimCatalog.forHero(id, resolver)), Color(accent), price = CharacterRules.unlockCost(id))
+        CharacterAsset(id, name, resolver.set("player_$id"), Color(accent), price = CharacterRules.unlockCost(id))
 }

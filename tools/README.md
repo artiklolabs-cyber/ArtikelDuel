@@ -25,3 +25,13 @@ Idle and slash are flipped so the hero faces right. `SOLBLADE_Q` (default 0.62; 
 ```
 python tools/bake_solblade.py path/to/art_pack
 ```
+
+## Downloadable hero animations (Astral Lexicon-Archon, Mythic Valkyrie-Vanguard)
+`bake_hero_packs.py` bakes `astral_*` / `golden_winged_*` art into `hero-packs/<hero_id>/*.webp` (sprite sheets + a portrait) and the
+metadata `battle/HeroPackData.kt`. The sheets are not in the APK: the Heroes page shows a Download button on the hero
+(`HeroPackStore`, files in `filesDir/hero_packs/`); without it the hero keeps its old static sprites.
+Commit the `hero-packs/` folder (the repo must be public) and set `HeroPackConfig.BASE_URL` in `battle/HeroPacks.kt`.
+After re-baking with new art, raise `VERSION` in the script so players re-download.
+```
+python tools/bake_hero_packs.py path/to/art_pack
+```
