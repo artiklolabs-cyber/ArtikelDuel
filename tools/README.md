@@ -35,3 +35,7 @@ After re-baking with new art, raise `VERSION` in the script so players re-downlo
 ```
 python tools/bake_hero_packs.py path/to/art_pack
 ```
+
+## Battle answer buttons (der / die / das)
+`bake_article_buttons.py` bakes the three animated button webps into `btn_article_{der,die,das}.webp` sprite sheets (bundled, ~0.8 MB each)
+and `battle/ArticleButtonData.kt`. `BTN_W` (default 300; shipped 264) and `BTN_STEP` (every Nth frame, default 3) trade sharpness / smoothness for memory.

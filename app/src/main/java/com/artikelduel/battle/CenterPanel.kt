@@ -265,7 +265,7 @@ private fun Tag(text: String, color: Color, modifier: Modifier = Modifier) = Tex
 
 // ───────────────────────── der / die / das ─────────────────────────
 
-private enum class ArticleState { Idle, Correct, Wrong, Dimmed }
+internal enum class ArticleState { Idle, Correct, Wrong, Dimmed }
 
 @Composable
 private fun ArticleRow(ui: BattleUiState, vm: BattleViewModel) {
@@ -284,9 +284,17 @@ private fun ArticleRow(ui: BattleUiState, vm: BattleViewModel) {
 
 private val ButtonDark = Color(0xFF0C0810)
 
-/** Neon pill answer button (54dp): coloured rim + glow, dark tinted fill, press-scale, green pulse on the true article, red shake when wrong. */
+/** der / die / das: animated art button; any other label (or a sheet that fails to load) keeps the neon pill. */
 @Composable
 private fun ArticleButton(choice: Choice, state: ArticleState, enabled: Boolean, onClick: () -> Unit, modifier: Modifier) {
+    val sheet = ArticleButtonData.sheets[choice.label.trim().lowercase()]
+    if (sheet == null) ArticlePillButton(choice, state, enabled, onClick, modifier)
+    else ArticleArtButton(choice, sheet, state, enabled, onClick, modifier) { ArticlePillButton(choice, state, enabled, onClick, modifier) }
+}
+
+/** Neon pill answer button (54dp): coloured rim + glow, dark tinted fill, press-scale, green pulse on the true article, red shake when wrong. */
+@Composable
+private fun ArticlePillButton(choice: Choice, state: ArticleState, enabled: Boolean, onClick: () -> Unit, modifier: Modifier) {
     val base = choiceColor(choice.colorKey)
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
