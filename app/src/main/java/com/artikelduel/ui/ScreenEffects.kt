@@ -36,8 +36,7 @@ fun LandscapeImmersiveEffect() {
         controller?.hide(WindowInsetsCompat.Type.systemBars())
 
         onDispose {
-            controller?.show(WindowInsetsCompat.Type.systemBars())
-            activity?.requestedOrientation = previous
+            activity?.requestedOrientation = previous          // the whole app is immersive now: leave the bars hidden
         }
     }
 }

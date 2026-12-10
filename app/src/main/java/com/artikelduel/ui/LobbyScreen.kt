@@ -100,10 +100,10 @@ fun LobbyScreen(
             TopBar(ui, onStore = onOpenStore, onMail = { showMail = true }, onSettings = { showSettings = true }, onClose = { showExit = true })
             Spacer(Modifier.height(8.dp))
             Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                SideNav(Modifier.width(104.dp).fillMaxHeight(), onJourney = onOpenJourney, onHeroes = onOpenShop,
+                SideNav(Modifier.width(110.dp).fillMaxHeight(), onJourney = onOpenJourney, onHeroes = onOpenShop,
                     onMissions = onOpenMissions, onPvp = { showPvp = true })
-                PvpBanner(Modifier.weight(1.3f).fillMaxHeight()) { showPvp = true }
-                Column(Modifier.weight(1.12f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                PvpBanner(Modifier.fillMaxHeight().aspectRatio(4f / 3f)) { showPvp = true }
+                Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterPanel(ui, vm, note, { note = it }, Modifier.weight(1.1f).fillMaxWidth())
                     Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         HubCard(R.drawable.lb_map, "Journey Map", "Explore", Modifier.weight(1f).fillMaxHeight(), onClick = onOpenJourney)
@@ -132,24 +132,25 @@ fun LobbyScreen(
 @Composable
 private fun TopBar(ui: LobbyUiState, onStore: () -> Unit, onMail: () -> Unit, onSettings: () -> Unit, onClose: () -> Unit) {
     val st = ui.stats
-    Row(Modifier.fillMaxWidth().height(46.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Image(painterResource(R.drawable.lb_trophy), null, Modifier.size(44.dp), contentScale = ContentScale.Fit)
+    Row(Modifier.fillMaxWidth().height(46.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Image(painterResource(R.drawable.lb_quill), null, Modifier.size(40.dp), contentScale = ContentScale.Fit)
         Column(Modifier.padding(end = 6.dp)) {
-            Text("artikel", fontSize = 13.sp, fontStyle = FontStyle.Italic, fontFamily = Serif, color = Cream, style = TextShadow, lineHeight = 13.sp)
-            Text("duel", fontSize = 22.sp, fontStyle = FontStyle.Italic, fontWeight = FontWeight.ExtraBold, fontFamily = Serif, color = Gold, style = TextShadow, lineHeight = 20.sp)
+            Text("artikel", fontSize = 12.sp, fontStyle = FontStyle.Italic, fontFamily = Serif, color = Cream, style = TextShadow, lineHeight = 13.sp)
+            Text("duel", fontSize = 20.sp, fontStyle = FontStyle.Italic, fontWeight = FontWeight.ExtraBold, fontFamily = Serif, color = Gold, style = TextShadow, lineHeight = 20.sp)
         }
         StatPill(R.drawable.lb_coins, fmt(st?.coins ?: 0))                                           // coins: no "+"
         StatPill(R.drawable.ic_diamond, fmt(st?.diamonds ?: 0), onPlus = onStore)                    // diamonds: "+" opens the Store
         StatPill(R.drawable.ic_event_ticket, "×${ui.eventTickets}")
         StatPill(R.drawable.ic_boss_crown, fmt(st?.highScore ?: 0))                                  // best score
         Spacer(Modifier.weight(1f))
-        Box(Modifier.size(42.dp).clickable(role = Role.Button, onClick = onMail), contentAlignment = Alignment.Center) {
-            Image(painterResource(R.drawable.ic_mail), "Mail", Modifier.size(38.dp), contentScale = ContentScale.Fit)
+        Box(Modifier.size(40.dp).clickable(role = Role.Button, onClick = onMail), contentAlignment = Alignment.Center) {
+            Image(painterResource(R.drawable.ic_mail), "Mail", Modifier.size(36.dp), contentScale = ContentScale.Fit)
             if (!ui.welcomeClaimed) Text("1", fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, color = Color.White,
                 modifier = Modifier.align(Alignment.TopEnd).clip(CircleShape).background(Color(0xFFE5302B)).padding(horizontal = 5.dp, vertical = 1.dp))
         }
-        Image(painterResource(R.drawable.lb_gear), "Settings", Modifier.size(40.dp).clickable(role = Role.Button, onClick = onSettings), contentScale = ContentScale.Fit)
-        Box(Modifier.size(38.dp).clip(CircleShape).background(Navy.copy(alpha = 0.85f)).border(1.8.dp, Gold, CircleShape)
+        Image(painterResource(R.drawable.ic_store), "Store", Modifier.size(36.dp).clickable(role = Role.Button, onClick = onStore), contentScale = ContentScale.Fit)
+        Image(painterResource(R.drawable.lb_gear), "Settings", Modifier.size(36.dp).clickable(role = Role.Button, onClick = onSettings), contentScale = ContentScale.Fit)
+        Box(Modifier.size(36.dp).clip(CircleShape).background(Navy.copy(alpha = 0.85f)).border(1.8.dp, Gold, CircleShape)
             .clickable(role = Role.Button, onClick = onClose), contentAlignment = Alignment.Center) {
             Icon(Icons.Filled.Close, "Close", tint = Cream, modifier = Modifier.size(22.dp))
         }
@@ -162,11 +163,11 @@ private fun fmt(n: Int) = "%,d".format(n)
 private fun StatPill(icon: Int, value: String, onPlus: (() -> Unit)? = null) {
     val shape = RoundedCornerShape(50)
     Row(
-        Modifier.height(34.dp).clip(shape).background(Navy.copy(alpha = 0.88f)).border(1.2.dp, Gold.copy(alpha = 0.45f), shape).padding(start = 4.dp, end = if (onPlus == null) 12.dp else 3.dp),
+        Modifier.height(32.dp).clip(shape).background(Navy.copy(alpha = 0.88f)).border(1.2.dp, Gold.copy(alpha = 0.45f), shape).padding(start = 4.dp, end = if (onPlus == null) 12.dp else 3.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Image(painterResource(icon), null, Modifier.size(26.dp), contentScale = ContentScale.Fit)
-        Text(value, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Cream, maxLines = 1)
+        Image(painterResource(icon), null, Modifier.size(24.dp), contentScale = ContentScale.Fit)
+        Text(value, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Cream, maxLines = 1)
         if (onPlus != null) Box(Modifier.size(26.dp).clip(CircleShape).background(Navy).border(1.4.dp, Gold, CircleShape)
             .clickable(role = Role.Button, onClick = onPlus), contentAlignment = Alignment.Center) {
             Icon(Icons.Filled.Add, "Add", tint = Gold, modifier = Modifier.size(17.dp))
@@ -191,13 +192,13 @@ private fun SideNav(modifier: Modifier, onJourney: () -> Unit, onHeroes: () -> U
 private fun NavItem(icon: Int, label: String, selected: Boolean = false, onClick: () -> Unit) {
     val shape = RoundedCornerShape(12.dp)
     Row(
-        Modifier.fillMaxWidth().height(40.dp).clip(shape)
+        Modifier.fillMaxWidth().height(42.dp).clip(shape)
             .then(if (selected) Modifier.background(Brush.verticalGradient(listOf(Color(0xFFFFC857), Color(0xFFF59E3D)))).border(1.5.dp, Color(0xFFFFE2A8), shape) else Modifier)
             .clickable(role = Role.Tab, onClick = onClick).padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Image(painterResource(icon), null, Modifier.size(26.dp), contentScale = ContentScale.Fit)
-        Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (selected) Ink else Cream, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        Text(label, fontSize = 12.5.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold, color = if (selected) Ink else Cream, maxLines = 2, overflow = TextOverflow.Ellipsis,
             style = if (selected) TextStyle.Default else TextShadow)
     }
 }
@@ -206,16 +207,18 @@ private fun NavItem(icon: Int, label: String, selected: Boolean = false, onClick
 @Composable
 private fun PvpBanner(modifier: Modifier, onEnter: () -> Unit) {
     val shape = RoundedCornerShape(16.dp)
-    Box(modifier.clip(shape).border(2.dp, GoldRim, shape).clickable(role = Role.Button, onClick = onEnter)) {
-        Image(painterResource(R.drawable.lobby_pvp_banner), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+    BoxWithConstraints(modifier.clip(shape).border(2.dp, GoldRim, shape).clickable(role = Role.Button, onClick = onEnter)) {
+        Image(painterResource(R.drawable.lobby_pvp_banner), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)    // box is 4:3 like the art: nothing is cut
+        val btnW = 138.dp
+        val btnH = 34.dp
+        // right under "Prove your skills!": the art's tagline is centred at ~68% of the width, ~73% of the height
         Row(
-            Modifier.align(Alignment.BottomCenter).padding(bottom = 14.dp).offset(x = 34.dp).height(38.dp).clip(RoundedCornerShape(50))
-                .background(Brush.verticalGradient(listOf(Color(0xFFFFC857), Color(0xFFF59E3D)))).border(1.5.dp, Color(0xFFFFE2A8), RoundedCornerShape(50))
-                .padding(horizontal = 22.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+            Modifier.offset(x = maxWidth * 0.68f - btnW / 2, y = maxHeight * 0.79f).width(btnW).height(btnH).clip(RoundedCornerShape(50))
+                .background(Brush.verticalGradient(listOf(Color(0xFFFFC857), Color(0xFFF59E3D)))).border(1.5.dp, Color(0xFFFFE2A8), RoundedCornerShape(50)),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
         ) {
-            Text("Enter Now", fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = Ink)
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Ink, modifier = Modifier.size(22.dp))
+            Text("Enter Now", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = Ink)
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Ink, modifier = Modifier.size(20.dp))
         }
     }
 }
