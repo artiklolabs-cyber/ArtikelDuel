@@ -56,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.artikelduel.R
 import com.artikelduel.data.JourneyNodeState
 import com.artikelduel.data.SyncState
@@ -67,10 +68,14 @@ import com.artikelduel.ui.CategoryStyle
 import com.artikelduel.ui.DuelColors as C
 import kotlin.math.sin
 
-private val ITEM_H = 100.dp
-private val NODE = 56.dp
-private val NODE_CURRENT = 66.dp
-private val NODE_BOSS = 84.dp
+// compact rows so ~6 stages fit on a landscape screen (was 100dp rows -> only 3)
+private val ITEM_H = 60.dp
+private val BOSS_H = 84.dp
+private val ZONE_H = 92.dp
+private val NODE = 42.dp
+private val NODE_CURRENT = 50.dp
+private val NODE_BOSS = 58.dp
+private val HEADER_PAD = 58.dp
 private val Cream = Color(0xFFF3E4CC)
 private val Gold = Color(0xFFF2B35E)
 private val NodeInk = Color(0xFF2A1405)
@@ -99,20 +104,18 @@ fun JourneyMapScreen(ui: JourneyUiState, vm: JourneyMapViewModel, onStart: (Duel
 
     Box(Modifier.fillMaxSize()) {
         JourneyBackground()
-        Column(Modifier.fillMaxSize()) {
-            // ── header ──
-            Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 8.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.fillMaxSize()) {
+            // ── header (drawn over the top of the map) ──
+            Row(Modifier.fillMaxWidth().zIndex(1f).background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.6f), Color.Transparent)))
+                .padding(start = 4.dp, end = 8.dp, top = 2.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = C.Text) }
                 Column(Modifier.weight(1f)) {
-                    Text("Journey", fontSize = 30.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif, color = Gold)
-                    Text("A1 · A2 · B1 · B2", fontSize = 14.sp, fontFamily = FontFamily.Serif, color = Gold.copy(alpha = 0.85f))
+                    Text("Journey", fontSize = 26.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif, color = Gold, lineHeight = 28.sp)
+                    Text("A1 · A2 · B1 · B2", fontSize = 12.sp, fontFamily = FontFamily.Serif, color = Gold.copy(alpha = 0.85f))
                 }
-                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row {
-                        ImagePill(R.drawable.jm_star_on, "${ui.totalStars}/${ui.maxStars}")
-                        Spacer(Modifier.width(6.dp))
-                        ImagePill(R.drawable.jm_coin, "${ui.coins}")
-                    }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    ImagePill(R.drawable.jm_star_on, "${ui.totalStars}/${ui.maxStars}")
+                    ImagePill(R.drawable.jm_coin, "${ui.coins}")
                     DiamondPill(ui.diamonds)
                 }
                 Spacer(Modifier.width(12.dp))
@@ -120,14 +123,14 @@ fun JourneyMapScreen(ui: JourneyUiState, vm: JourneyMapViewModel, onStart: (Duel
 
             // ── map ──
             if (!ui.loaded) {
-                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         CircularProgressIndicator(color = C.Amber)
                         Text("Preparing your words…", color = C.Muted)
                     }
                 }
             } else {
-                JourneyList(ui, vm, Modifier.weight(1f).fillMaxWidth())
+                JourneyList(ui, vm, Modifier.fillMaxSize())
             }
         }
 
@@ -169,16 +172,17 @@ private fun JourneyList(ui: JourneyUiState, vm: JourneyMapViewModel, modifier: M
     BoxWithConstraints(modifier) {
         val viewportPx = with(density) { maxHeight.toPx() }
         val itemPx = with(density) { ITEM_H.toPx() }
+        val topPadPx = with(density) { HEADER_PAD.toPx() }
 
         // Centre the active node: instantly the first time, animated when a new node opens.
         LaunchedEffect(ui.currentItemIndex, items.size) {
             val target = (items.lastIndex - ui.currentItemIndex).coerceAtLeast(0)
-            val offset = -((viewportPx - itemPx) / 2f).toInt()
+            val offset = -(((viewportPx - itemPx) / 2f) - topPadPx).toInt()
             if (firstScroll) { listState.scrollToItem(target, offset); firstScroll = false }
             else listState.animateScrollToItem(target, offset)
         }
 
-        LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(vertical = 24.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(top = HEADER_PAD, bottom = 24.dp)) {
             itemsIndexed(shown, key = { _, entry -> entry.key }) { d, _ ->
                 MapRow(items, items.lastIndex - d, vm)
             }
@@ -195,7 +199,12 @@ private fun MapRow(items: List<MapItem>, k: Int, vm: JourneyMapViewModel) {
     val litBelow = k > 0 && cleared(items, k - 1)
     val litAbove = cleared(items, k)
 
-    BoxWithConstraints(Modifier.fillMaxWidth().height(ITEM_H)) {
+    val rowH = when {
+        item is MapItem.ZoneHeader -> ZONE_H
+        item is MapItem.Stage && item.state.node.isBoss -> BOSS_H
+        else -> ITEM_H
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth().height(rowH)) {
         val w = maxWidth
         PathSegments(x, belowMid, aboveMid, litBelow, litAbove)
 
@@ -209,11 +218,11 @@ private fun MapRow(items: List<MapItem>, k: Int, vm: JourneyMapViewModel) {
                 StageLabel(st, Modifier.align(if (onRight) Alignment.CenterStart else Alignment.CenterEnd)
                     .padding(horizontal = 12.dp).width(free.coerceIn(64.dp, w * 0.42f)))
                 Column(
-                    Modifier.width(size + 24.dp).offset(x = w * x - (size + 24.dp) / 2, y = ITEM_H / 2 - size / 2),
+                    Modifier.width(size + 24.dp).offset(x = w * x - (size + 24.dp) / 2, y = rowH / 2 - size / 2),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     StageNode(st, size) { vm.select(st) }
-                    StarRow(st.stars)
+                    StarRow(st.stars, 13.dp)
                 }
             }
         }
@@ -274,12 +283,12 @@ private fun ZoneBanner(h: MapItem.ZoneHeader, modifier: Modifier) {
     val shape = RoundedCornerShape(14.dp)
     Column(
         modifier.clip(shape).background(Color.Black.copy(alpha = 0.62f)).border(1.5.dp, tint.copy(alpha = 0.9f), shape)
-            .padding(horizontal = 22.dp, vertical = 8.dp),
+            .padding(horizontal = 20.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("ZONE ${zoneNumber(h.level)} · ${h.level}", color = tint, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold,
+        Text("ZONE ${zoneNumber(h.level)} · ${h.level}", color = tint, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold,
             fontFamily = FontFamily.Serif, letterSpacing = 1.sp)
-        Image(painterResource(R.drawable.jm_divider), null, Modifier.width(150.dp), contentScale = ContentScale.FillWidth)
+        Image(painterResource(R.drawable.jm_divider), null, Modifier.width(120.dp), contentScale = ContentScale.FillWidth)
         Text("${h.stages} stages + boss · ★ ${h.stars}/${h.maxStars}" + if (h.multiplier > 1) " · ${h.multiplier}x rewards" else "",
             color = Cream.copy(alpha = 0.8f), fontSize = 11.sp)
         h.gate?.takeIf { it.totalFreeMaxStars > 0 }?.let { g ->
@@ -422,11 +431,11 @@ private fun StageLabel(st: JourneyNodeState, modifier: Modifier) {
 
 /** 0-3 stars (lit gold / dark metal), the middle one sits slightly higher like the reference. */
 @Composable
-private fun StarRow(stars: Int) {
+private fun StarRow(stars: Int, starSize: Dp = 16.dp) {
     Row(horizontalArrangement = Arrangement.spacedBy(1.dp), verticalAlignment = Alignment.Top) {
         repeat(3) { i ->
             Image(painterResource(if (i < stars) R.drawable.jm_star_on else R.drawable.jm_star_off), null,
-                Modifier.size(16.dp).offset(y = if (i == 1) (-3).dp else 0.dp), contentScale = ContentScale.Fit)
+                Modifier.size(starSize).offset(y = if (i == 1) (-2).dp else 0.dp), contentScale = ContentScale.Fit)
         }
     }
 }
@@ -435,9 +444,9 @@ private fun StarRow(stars: Int) {
 @Composable
 private fun JourneyBackground() {
     Box(Modifier.fillMaxSize()) {
-        Image(painterResource(R.drawable.jm_bg), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        Image(painterResource(R.drawable.jm_bg), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(
-            Color.Black.copy(alpha = 0.60f), Color.Black.copy(alpha = 0.12f), Color.Black.copy(alpha = 0.50f)))))
+            Color.Black.copy(alpha = 0.35f), Color.Black.copy(alpha = 0.05f), Color.Black.copy(alpha = 0.40f)))))
     }
 }
 
