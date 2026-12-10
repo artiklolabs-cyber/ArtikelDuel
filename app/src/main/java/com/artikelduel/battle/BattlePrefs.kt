@@ -21,7 +21,13 @@ class BattlePrefs(context: Context) {
         get() = sp.getString(KEY_LANG, "bn") ?: "bn"
         set(value) { sp.edit().putString(KEY_LANG, if (value == "en") "en" else "bn").apply() }
 
+    /** The one-time welcome mail (1000 diamonds) has been claimed. */
+    var welcomeClaimed: Boolean
+        get() = sp.getBoolean(KEY_WELCOME, false)
+        set(value) { sp.edit().putBoolean(KEY_WELCOME, value).apply() }
+
     private companion object {
+        const val KEY_WELCOME = "welcome_mail_claimed"
         const val KEY_LANG = "meaning_lang"
         const val KEY_SOUND = "sound_on"
         const val KEY_AUTO_READ = "auto_read"
