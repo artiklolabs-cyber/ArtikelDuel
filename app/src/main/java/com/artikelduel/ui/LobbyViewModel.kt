@@ -12,6 +12,7 @@ import com.artikelduel.missions.MissionRepository
 import com.artikelduel.pvp.PvpArenaState
 import com.artikelduel.pvp.PvpSchedule
 import com.artikelduel.pvp.WeekendPvpGateway
+import com.artikelduel.store.StoreRepository
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -36,6 +37,7 @@ data class LobbyUiState(
     val pvpState: PvpArenaState = PvpArenaState.ComingSoon,
     val pvpSchedule: PvpSchedule = PvpSchedule(),
     val pvpEntryCost: Int = 1,
+    val welcomeClaimed: Boolean = true,     // the welcome mail (1000 diamonds) was claimed; true until prefs are read
 ) {
     /** A category is locked until the Journey Map has opened at least one of its stages. */
     fun isCategoryLocked(category: String): Boolean = unlockedPairs?.none { it.second == category } ?: false
@@ -53,6 +55,7 @@ class LobbyViewModel(
     private val journey: JourneyRepository? = null,        // unlock state of the categories (Journey Map)
     private val missions: MissionRepository? = null,       // Event Tickets + claimable mission badge
     private val pvp: WeekendPvpGateway? = null,            // Weekend PvP card (placeholder gateway for now)
+    private val store: StoreRepository? = null,            // diamond grants (welcome mail)
 ) : ViewModel() {
 
     // Event/deep-link preselections are applied synchronously so the first frame is already correct.
@@ -63,6 +66,7 @@ class LobbyViewModel(
             modifier = DuelModifier.byId(request?.modifierId) ?: DuelModifier.Standard,
             eventTitle = request?.eventTitle,
             soundOn = prefs.soundOn, autoRead = prefs.autoRead, meaningLang = prefs.meaningLang,
+            welcomeClaimed = prefs.welcomeClaimed,
         )
     )
     val ui: StateFlow<LobbyUiState> = _ui.asStateFlow()
@@ -110,6 +114,17 @@ class LobbyViewModel(
     fun setMeaningLang(lang: String) { prefs.meaningLang = lang; _ui.update { it.copy(meaningLang = prefs.meaningLang) } }
     fun setAutoRead(on: Boolean) { prefs.autoRead = on; _ui.update { it.copy(autoRead = on) } }
 
+    /** Filter -> Reset: back to All categories, Mixed level, the default opponent and Standard mode. */
+    fun resetFilters() = _ui.update { it.copy(category = null, level = null, enemy = Enemy.ArtikelScout, modifier = DuelModifier.Standard) }
+
+    /** Mailbox: the welcome mail pays 1000 diamonds, once. The flag is set first so a double tap can't pay twice. */
+    fun claimWelcome() {
+        if (prefs.welcomeClaimed) return
+        prefs.welcomeClaimed = true
+        _ui.update { it.copy(welcomeClaimed = true) }
+        viewModelScope.launch { store?.grantDiamonds(WELCOME_DIAMONDS) }
+    }
+
     /** Builds the config handed to the battle screen (Event button, journey level or mission can build the same). */
     fun config(modifierOverride: DuelModifier? = null): DuelConfig {
         val s = _ui.value
@@ -120,6 +135,8 @@ class LobbyViewModel(
             eventId = request?.eventId,
         )
     }
+
+    companion object { const val WELCOME_DIAMONDS = 1000 }
 
     /** True exactly once, so an Event launched with autoStart doesn't re-fire after returning from the battle. */
     fun consumeAutoStart(): Boolean {
