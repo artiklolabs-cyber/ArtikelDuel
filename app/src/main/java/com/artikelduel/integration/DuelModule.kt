@@ -3,7 +3,7 @@ package com.artikelduel.integration
 import android.content.Context
 import android.net.Uri
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -196,7 +196,7 @@ fun NavGraphBuilder.duelEventGraph(
         LaunchedEffect(vm) { if (vm.consumeAutoStart()) nav.navigate(DuelEventRoute.battle(vm.config())) }
         DuelTheme {
             Surface(Modifier.fillMaxSize(), color = DuelColors.Bg, contentColor = DuelColors.Text) {
-                androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().systemBarsPadding()) {
+                androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().safeDrawingPadding()) {
                     LobbyScreen(
                         ui, vm, onStart = { cfg -> nav.navigate(DuelEventRoute.battle(cfg)) }, onExit = onExit,
                         onOpenShop = { nav.navigate(DuelEventRoute.SHOP) },
@@ -214,7 +214,7 @@ fun NavGraphBuilder.duelEventGraph(
         val ui by vm.ui.collectAsStateWithLifecycle()
         DuelTheme {
             Surface(Modifier.fillMaxSize(), color = DuelColors.Bg, contentColor = DuelColors.Text) {
-                androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().systemBarsPadding()) {
+                androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().safeDrawingPadding()) {
                     JourneyMapScreen(
                         ui, vm, onStart = { cfg -> nav.navigate(DuelEventRoute.battle(cfg)) },
                         onBack = { nav.popBackStack() },
@@ -229,7 +229,7 @@ fun NavGraphBuilder.duelEventGraph(
         val ui by vm.ui.collectAsStateWithLifecycle()
         DuelTheme {
             Surface(Modifier.fillMaxSize(), color = DuelColors.Bg, contentColor = DuelColors.Text) {
-                androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().systemBarsPadding()) {
+                androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().safeDrawingPadding()) {
                     MissionsScreen(ui, vm, onBack = { nav.popBackStack() })
                 }
             }
@@ -241,7 +241,7 @@ fun NavGraphBuilder.duelEventGraph(
         val ui by vm.ui.collectAsStateWithLifecycle()
         DuelTheme {
             Surface(Modifier.fillMaxSize(), color = DuelColors.Bg, contentColor = DuelColors.Text) {
-                androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().systemBarsPadding()) {
+                androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().safeDrawingPadding()) {
                     StoreScreen(ui, vm, onBack = { nav.popBackStack() })
                 }
             }
@@ -253,7 +253,7 @@ fun NavGraphBuilder.duelEventGraph(
         val ui by vm.ui.collectAsStateWithLifecycle()
         DuelTheme {
             Surface(Modifier.fillMaxSize(), color = DuelColors.Bg, contentColor = DuelColors.Text) {
-                androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().systemBarsPadding()) {
+                androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().safeDrawingPadding()) {
                     CharacterShopScreen(ui, vm, onBack = { nav.popBackStack() })
                 }
             }
