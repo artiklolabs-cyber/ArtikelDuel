@@ -107,7 +107,7 @@ class DuelModule(context: Context, pack: ContentPack? = null) {
 
     fun lobbyFactory(request: DuelLaunchRequest? = null) =
         viewModelFactory {
-            initializer { LobbyViewModel(repository, request, battlePrefs, journey = journey, missions = missionRepository, pvp = pvp) }
+            initializer { LobbyViewModel(repository, request, battlePrefs, journey = journey, missions = missionRepository, pvp = pvp, store = storeRepository) }
         }
 
     fun missionsFactory() =
