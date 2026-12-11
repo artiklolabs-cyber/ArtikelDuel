@@ -65,7 +65,7 @@ fun StoreScreen(ui: StoreUiState, vm: StoreViewModel, onBack: () -> Unit) {
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
             0f to Color.Black.copy(alpha = 0.22f), 0.3f to Color.Black.copy(alpha = 0.50f), 1f to Color(0xFF0B0807).copy(alpha = 0.78f))))
 
-        Column(Modifier.fillMaxSize().displayCutoutPadding().padding(horizontal = 12.dp, vertical = 6.dp)) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 6.dp)) {
             // ── header ──
             Row(Modifier.fillMaxWidth().height(54.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box(Modifier.size(40.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.6f)).border(1.6.dp, Gold, CircleShape)
@@ -99,7 +99,7 @@ fun StoreScreen(ui: StoreUiState, vm: StoreViewModel, onBack: () -> Unit) {
 
             // ── cards ──
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                val gap = 14.dp
+                val gap = 12.dp
                 when (ui.tab) {
                     StoreTab.ABILITIES -> {
                         val types = AbilityType.entries.toList()
@@ -156,9 +156,9 @@ private fun packName(i: Int, kind: String) = listOf("Starter", "Common", "Value"
 private fun cardWidth(available: Dp, count: Int, gap: Dp): Dp {
     if (count <= 0) return 200.dp
     val fit = (available - 24.dp - gap * (count - 1)) / count
-    return minOf(250.dp, maxOf(120.dp, fit))
+    return minOf(172.dp, maxOf(112.dp, fit))
 }
-private fun cardHeight(available: Dp, w: Dp): Dp = minOf(available - 8.dp, maxOf(260.dp, w * 1.55f))
+private fun cardHeight(available: Dp, w: Dp): Dp = minOf(available - 8.dp, maxOf(210.dp, w * 1.5f))
 
 @Composable
 private fun SectionTab(text: String, selected: Boolean, onClick: () -> Unit) {
@@ -188,7 +188,7 @@ private fun FramedCard(modifier: Modifier, tint: Color, content: @Composable Col
         Column(
             Modifier.fillMaxSize().padding(top = 5.dp).clip(shape)
                 .background(Brush.verticalGradient(listOf(tint.copy(alpha = 0.30f), Color(0xFF0B0807).copy(alpha = 0.92f), Color(0xFF0B0807).copy(alpha = 0.95f))))
-                .border(2.dp, GoldRim, shape).padding(horizontal = 12.dp, vertical = 10.dp),
+                .border(2.dp, GoldRim, shape).padding(horizontal = 9.dp, vertical = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally, content = content,
         )
         Box(Modifier.align(Alignment.TopCenter).size(11.dp).rotate(45f).background(Brush.verticalGradient(listOf(Color(0xFFFFE2A8), Color(0xFFD9741B)))))
@@ -212,14 +212,14 @@ private fun AbilityCard(p: AbilityProgress, diamonds: Int, modifier: Modifier, o
         CardArt(Modifier.weight(1f), Color(0xFFFFB02E)) {
             Image(painterResource(abilityArt(t)), t.title, Modifier.fillMaxSize(0.62f), contentScale = ContentScale.Fit)
         }
-        Text(t.title, fontSize = 21.sp, fontWeight = FontWeight.Bold, fontFamily = Serif, color = Gold, textAlign = TextAlign.Center, maxLines = 1)
-        Text(t.blurb, fontSize = 13.sp, fontFamily = Serif, color = Cream.copy(alpha = 0.85f), textAlign = TextAlign.Center, minLines = 2, maxLines = 2)
+        Text(t.title, fontSize = 16.sp, fontWeight = FontWeight.Bold, fontFamily = Serif, color = Gold, textAlign = TextAlign.Center, maxLines = 1)
+        Text(t.blurb, fontSize = 10.5.sp, fontFamily = Serif, color = Cream.copy(alpha = 0.85f), textAlign = TextAlign.Center, minLines = 2, maxLines = 2)
         Spacer(Modifier.height(4.dp))
         Divider()
-        Text("${p.diamondCharges}/${AbilityRules.MAX_STOCK}", fontSize = 18.sp, fontWeight = FontWeight.Bold, fontFamily = Serif, color = Cream, modifier = Modifier.padding(top = 4.dp))
+        Text("${p.diamondCharges}/${AbilityRules.MAX_STOCK}", fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFamily = Serif, color = Cream, modifier = Modifier.padding(top = 4.dp))
         Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             repeat(AbilityRules.MAX_STOCK) { i ->
-                Box(Modifier.weight(1f).height(9.dp).clip(RoundedCornerShape(5.dp)).border(1.dp, Color(0xFF3E7FA0).copy(alpha = 0.7f), RoundedCornerShape(5.dp))
+                Box(Modifier.weight(1f).height(7.dp).clip(RoundedCornerShape(4.dp)).border(1.dp, Color(0xFF3E7FA0).copy(alpha = 0.7f), RoundedCornerShape(5.dp))
                     .background(if (i < p.diamondCharges) Brush.horizontalGradient(listOf(Color(0xFF2E8CD8), DiamondBlue)) else Brush.horizontalGradient(listOf(Color.White.copy(alpha = 0.08f), Color.White.copy(alpha = 0.08f)))))
             }
         }
@@ -234,10 +234,10 @@ private fun PackCard(icon: Int, pile: Int, title: String, subtitle: String, modi
     val tint = if (icon == R.drawable.ic_diamond) Color(0xFF2E8CD8) else Color(0xFFE8892A)
     FramedCard(modifier, tint) {
         CardArt(Modifier.weight(1f), tint) { Pile(icon, pile) }
-        Text(title, fontSize = 20.sp, fontWeight = FontWeight.Bold, fontFamily = Serif, color = Cream, textAlign = TextAlign.Center, maxLines = 1)
+        Text(title, fontSize = 15.sp, fontWeight = FontWeight.Bold, fontFamily = Serif, color = Cream, textAlign = TextAlign.Center, maxLines = 1)
         Spacer(Modifier.height(3.dp))
         Divider()
-        Text(subtitle, fontSize = 14.sp, fontFamily = Serif, color = Cream.copy(alpha = 0.85f), textAlign = TextAlign.Center, maxLines = 1, modifier = Modifier.padding(vertical = 5.dp))
+        Text(subtitle, fontSize = 11.5.sp, fontFamily = Serif, color = Cream.copy(alpha = 0.85f), textAlign = TextAlign.Center, maxLines = 1, modifier = Modifier.padding(vertical = 3.dp))
         Divider()
         Spacer(Modifier.height(8.dp))
         button()
@@ -274,17 +274,17 @@ private fun PriceButton(label: String, icon: Int?, gold: Boolean, enabled: Boole
         else -> listOf(Color(0xFF2E9BE0), Color(0xFF0B4A8A))
     }
     Row(
-        Modifier.fillMaxWidth().height(40.dp).clip(shape).background(Brush.verticalGradient(bg))
+        Modifier.fillMaxWidth().height(32.dp).clip(shape).background(Brush.verticalGradient(bg))
             .border(1.8.dp, if (dim) EdgeGold.copy(alpha = 0.5f) else Color(0xFFFFD27A), shape)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
     ) {
         val ink = if (gold) Ink else Color.White.copy(alpha = if (dim) 0.7f else 1f)
-        Text(label, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, fontFamily = Serif, color = ink, maxLines = 1)
+        Text(label, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, fontFamily = Serif, color = ink, maxLines = 1)
         if (icon != null) {
             Spacer(Modifier.width(6.dp))
-            Image(painterResource(icon), null, Modifier.size(22.dp), contentScale = ContentScale.Fit, alpha = if (dim) 0.7f else 1f)
+            Image(painterResource(icon), null, Modifier.size(18.dp), contentScale = ContentScale.Fit, alpha = if (dim) 0.7f else 1f)
         }
-        if (extra != null) { Spacer(Modifier.width(4.dp)); Text(extra, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, fontFamily = Serif, color = ink) }
+        if (extra != null) { Spacer(Modifier.width(4.dp)); Text(extra, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, fontFamily = Serif, color = ink) }
     }
 }
