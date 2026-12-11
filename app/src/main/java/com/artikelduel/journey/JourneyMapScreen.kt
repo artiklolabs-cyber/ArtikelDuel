@@ -106,7 +106,7 @@ fun JourneyMapScreen(ui: JourneyUiState, vm: JourneyMapViewModel, onStart: (Duel
         JourneyBackground()
         Box(Modifier.fillMaxSize()) {
             // ── header (drawn over the top of the map) ──
-            Row(Modifier.fillMaxWidth().zIndex(1f).displayCutoutPadding().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.6f), Color.Transparent)))
+            Row(Modifier.fillMaxWidth().zIndex(1f).background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.6f), Color.Transparent)))
                 .padding(start = 4.dp, end = 8.dp, top = 2.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = C.Text) }
                 Column(Modifier.weight(1f)) {
@@ -130,7 +130,7 @@ fun JourneyMapScreen(ui: JourneyUiState, vm: JourneyMapViewModel, onStart: (Duel
                     }
                 }
             } else {
-                JourneyList(ui, vm, Modifier.fillMaxSize().displayCutoutPadding())
+                JourneyList(ui, vm, Modifier.fillMaxSize())
             }
         }
 
