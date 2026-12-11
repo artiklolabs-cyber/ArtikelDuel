@@ -67,7 +67,7 @@ fun MissionsScreen(ui: MissionsUiState, vm: MissionsViewModel, onBack: () -> Uni
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
             0f to Color.Black.copy(alpha = 0.25f), 0.3f to Color.Black.copy(alpha = 0.55f), 1f to Color(0xFF0B0807).copy(alpha = 0.80f))))
 
-        Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 6.dp)) {
+        Column(Modifier.fillMaxSize().displayCutoutPadding().padding(horizontal = 12.dp, vertical = 6.dp)) {
             // ── header ──
             Row(Modifier.fillMaxWidth().height(52.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box(Modifier.size(40.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.6f)).border(1.6.dp, Gold, CircleShape)
