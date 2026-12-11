@@ -96,7 +96,7 @@ fun LobbyScreen(
     Box(Modifier.fillMaxSize()) {
         Image(painterResource(R.drawable.lobby_bg_night), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.10f), Color.Black.copy(alpha = 0.42f)))))
-        Column(Modifier.fillMaxSize().displayCutoutPadding().padding(horizontal = 12.dp, vertical = 6.dp)) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 6.dp)) {
             TopBar(ui, onStore = onOpenStore, onMail = { showMail = true }, onSettings = { showSettings = true }, onClose = { showExit = true })
             Spacer(Modifier.height(8.dp))
             Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
