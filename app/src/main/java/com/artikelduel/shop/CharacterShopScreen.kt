@@ -93,7 +93,7 @@ fun CharacterShopScreen(ui: ShopUiState, vm: CharacterShopViewModel, onBack: () 
         Image(painterResource(R.drawable.lb_bg), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
             0f to Color.Black.copy(alpha = 0.25f), 0.3f to Color.Black.copy(alpha = 0.55f), 1f to Color(0xFF0B0807).copy(alpha = 0.82f))))
-        Column(Modifier.fillMaxSize().displayCutoutPadding().padding(horizontal = 12.dp, vertical = 6.dp)) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 6.dp)) {
             // ── header: back, icon, "Heroes" + equipped hero (name · level), balances ──
             Row(Modifier.fillMaxWidth().height(52.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Box(Modifier.size(40.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.6f)).border(1.6.dp, Gold, CircleShape)
@@ -111,23 +111,23 @@ fun CharacterShopScreen(ui: ShopUiState, vm: CharacterShopViewModel, onBack: () 
             }
             Spacer(Modifier.height(6.dp))
 
-            // ── hero cards: six at a time, small and fine, centred between header and dots ──
+            // ── hero cards: exactly six at a time (clipped at the edges), chevrons outside, centred between header and dots ──
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                val sidePad = 42.dp
+                val sidePad = 40.dp
                 val cardW = (maxWidth - sidePad * 2 - CARD_GAP * (CARDS_PER_PAGE - 1)) / CARDS_PER_PAGE
-                val cardH = minOf(maxHeight - 6.dp, cardW * 2.05f)
+                val cardH = minOf(maxHeight - 6.dp, cardW * 1.85f)
                 val pageStep = with(density) { ((cardW + CARD_GAP) * CARDS_PER_PAGE).toPx() }
                 LazyRow(
-                    Modifier.fillMaxWidth().height(cardH).align(Alignment.Center), state = listState,
-                    contentPadding = PaddingValues(horizontal = sidePad), horizontalArrangement = Arrangement.spacedBy(CARD_GAP),
+                    Modifier.padding(horizontal = sidePad).fillMaxWidth().height(cardH).align(Alignment.Center), state = listState,
+                    horizontalArrangement = Arrangement.spacedBy(CARD_GAP),
                 ) {
                     items(ui.characters, key = { it.id }) { c ->
                         HeroTile(c, ui.coins, ui.packs[c.id], Modifier.fillMaxHeight().width(cardW),
                             onUnlock = { vm.unlock(c.id) }, onLevelUp = { vm.levelUp(c.id) }, onEquip = { vm.equip(c.id) }, onDownload = { vm.downloadPack(c.id) })
                     }
                 }
-                if (listState.canScrollBackward) ArrowButton(false, Modifier.align(Alignment.CenterStart)) { scope.launch { listState.animateScrollBy(-pageStep) } }
-                if (listState.canScrollForward) ArrowButton(true, Modifier.align(Alignment.CenterEnd)) { scope.launch { listState.animateScrollBy(pageStep) } }
+                if (listState.canScrollBackward) Chevron(false, Modifier.align(Alignment.CenterStart)) { scope.launch { listState.animateScrollBy(-pageStep) } }
+                if (listState.canScrollForward) Chevron(true, Modifier.align(Alignment.CenterEnd)) { scope.launch { listState.animateScrollBy(pageStep) } }
             }
 
             // ── page dots ──
@@ -151,10 +151,9 @@ fun CharacterShopScreen(ui: ShopUiState, vm: CharacterShopViewModel, onBack: () 
 }
 
 @Composable
-private fun ArrowButton(forward: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    Box(modifier.padding(horizontal = 2.dp).size(34.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)).border(1.4.dp, Gold, CircleShape)
-        .clickable(role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
-        Icon(if (forward) Icons.AutoMirrored.Filled.KeyboardArrowRight else Icons.AutoMirrored.Filled.KeyboardArrowLeft, null, tint = Gold, modifier = Modifier.size(26.dp))
+private fun Chevron(forward: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    Box(modifier.width(40.dp).fillMaxHeight(0.5f).clickable(role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(if (forward) Icons.AutoMirrored.Filled.KeyboardArrowRight else Icons.AutoMirrored.Filled.KeyboardArrowLeft, null, tint = Gold, modifier = Modifier.size(38.dp))
     }
 }
 
@@ -192,49 +191,56 @@ private fun Banner(m: ShopMessage, onClick: () -> Unit) {
     }
 }
 
-/** One tall hero card: art (accent backdrop), name, level pill, Damage / Combo bars, ability, and the actions. */
+private val Sans = FontFamily.SansSerif
+private val Navy = Color(0xFF0A0C1C)
+private val FrameGold get() = Brush.verticalGradient(listOf(Color(0xFFFFD27A), Color(0xFFB8631A)))
+
+/** One hero card (like the mockup): framed navy card, accent-lit art, name, level pill, Damage / Combo bars, small actions. */
 @Composable
 private fun HeroTile(
     c: PlayerCharacter, coins: Int, pack: HeroPackUi?, modifier: Modifier,
     onUnlock: () -> Unit, onLevelUp: () -> Unit, onEquip: () -> Unit, onDownload: () -> Unit,
 ) {
     val accent = c.asset.accent
-    val shape = RoundedCornerShape(14.dp)
+    val outer = RoundedCornerShape(10.dp)
+    val inner = RoundedCornerShape(7.dp)
     val s = c.stats
     val max = CharacterRules.statsFor(c.id, CharacterRules.MAX_LEVEL)
-    val ink = if (c.unlocked) Cream else Cream.copy(alpha = 0.55f)
+    val ink = if (c.unlocked) Color.White else Color.White.copy(alpha = 0.55f)
     Column(
         modifier
-            .then(if (c.equipped) Modifier.drawBehind {                       // glowing edge on the hero that is in battle
-                val r = CornerRadius(14.dp.toPx())
-                drawRoundRect(Gold.copy(alpha = 0.12f), cornerRadius = r, style = Stroke(12.dp.toPx()))
-                drawRoundRect(Gold.copy(alpha = 0.22f), cornerRadius = r, style = Stroke(6.dp.toPx()))
+            .then(if (c.equipped) Modifier.drawBehind {
+                val r = CornerRadius(10.dp.toPx())
+                drawRoundRect(Gold.copy(alpha = 0.16f), cornerRadius = r, style = Stroke(10.dp.toPx()))
+                drawRoundRect(Gold.copy(alpha = 0.28f), cornerRadius = r, style = Stroke(5.dp.toPx()))
             } else Modifier)
-            .clip(shape)
-            .background(Brush.verticalGradient(listOf(accent.copy(alpha = 0.55f), Color(0xFF0B0807).copy(alpha = 0.92f))))
-            .border(if (c.equipped) 1.8.dp else 1.dp, if (c.equipped) Gold else EdgeGold.copy(alpha = 0.8f), shape).padding(3.dp),
+            .clip(outer).background(Navy).border(if (c.equipped) 2.dp else 1.5.dp, FrameGold, outer)
+            .padding(3.dp).clip(inner).border(0.8.dp, Gold.copy(alpha = 0.35f), inner),
     ) {
-        // art
+        // art: strong accent glow behind the hero, fading into the card
         Box(
-            Modifier.weight(1f).fillMaxWidth().clickable(enabled = c.unlocked && !c.equipped, role = Role.Button, onClick = onEquip),   // tap a hero = select it
+            Modifier.weight(1f).fillMaxWidth()
+                .background(Brush.radialGradient(listOf(accent.copy(alpha = 0.95f), accent.copy(alpha = 0.50f), Navy), radius = 360f))
+                .clickable(enabled = c.unlocked && !c.equipped, role = Role.Button, onClick = onEquip),   // tap a hero = select it
         ) {
             HeroArt(c)
-            if (c.premium) Text("PREMIUM", fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFFFFD84D), letterSpacing = 0.5.sp,
-                modifier = Modifier.align(Alignment.TopStart).padding(6.dp).clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 6.dp, vertical = 1.dp))
-            if (c.equipped) Icon(Icons.Filled.Check, "In battle", tint = DarkText, modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(20.dp).clip(CircleShape).background(Gold).padding(2.dp))
-            if (!c.unlocked) Icon(Icons.Filled.Lock, "Locked", tint = Color.White, modifier = Modifier.align(Alignment.Center).size(30.dp))
-            if (pack != null) PackBadge(pack, onDownload, Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp))
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(26.dp).background(Brush.verticalGradient(listOf(Color.Transparent, Navy))))
+            if (c.premium) Text("PREMIUM", fontSize = 8.sp, fontWeight = FontWeight.ExtraBold, fontFamily = Sans, color = Color(0xFFFFD84D), letterSpacing = 0.4.sp,
+                modifier = Modifier.align(Alignment.TopStart).padding(4.dp).clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.55f)).padding(horizontal = 5.dp, vertical = 1.dp))
+            if (c.equipped) Icon(Icons.Filled.Check, "In battle", tint = DarkText, modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(18.dp).clip(CircleShape).background(Gold).padding(2.dp))
+            if (!c.unlocked) Icon(Icons.Filled.Lock, "Locked", tint = Color.White, modifier = Modifier.align(Alignment.Center).size(26.dp))
+            if (pack != null) PackBadge(pack, onDownload, Modifier.align(Alignment.BottomCenter).padding(bottom = 2.dp))
         }
         // info
-        Column(Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 3.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(c.name, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, fontFamily = Serif, color = Cream, maxLines = 2, overflow = TextOverflow.Ellipsis,
+        Column(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(c.name, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, fontFamily = Sans, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center, lineHeight = 14.sp, modifier = Modifier.height(28.dp).wrapContentHeight(Alignment.CenterVertically))
             LevelPill(c)
             StatBar(R.drawable.nav_pvp, "Damage +${s.attackBonusPercent}%", s.attackBonusPercent, max.attackBonusPercent, ink)
-            StatBar(R.drawable.lb_combo, "Combo +${s.comboBonusPercent}%", s.comboBonusPercent, max.comboBonusPercent, ink)
-            Text(
-                AbilityRules.abilityOf(c.id)?.let { "${it.title}" + if (c.unlocked) " · ${c.level}/match" else "" } ?: "HP ${s.maxHp}",
-                fontSize = 9.sp, fontFamily = Serif, color = if (AbilityRules.abilityOf(c.id) != null) Gold else ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            StatBar(R.drawable.ab_shield, "Combo +${s.comboBonusPercent}%", s.comboBonusPercent, max.comboBonusPercent, ink)
+            AbilityRules.abilityOf(c.id)?.let {
+                Text(it.title + if (c.unlocked) " · ${c.level}/match" else "", fontSize = 8.5.sp, fontFamily = Sans, color = Gold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
             Actions(c, coins, onUnlock, onLevelUp, onEquip)
         }
     }
@@ -264,25 +270,24 @@ private fun HeroArt(c: PlayerCharacter) {
 @Composable
 private fun LevelPill(c: PlayerCharacter) {
     val (text, color) = when {
-        !c.unlocked -> "LOCKED" to Cream.copy(alpha = 0.75f)
-        c.isMax -> "MAX · Lv. ${CharacterRules.MAX_LEVEL}" to Gold
-        else -> "Lv. ${c.level}" to Gold
+        !c.unlocked -> "LOCKED" to Color.White.copy(alpha = 0.7f)
+        c.isMax -> "MAX. Lv. ${CharacterRules.MAX_LEVEL}" to Cream
+        else -> "Lv. ${c.level}" to Cream
     }
-    Text(text, fontSize = 9.5.sp, fontWeight = FontWeight.Bold, fontFamily = Serif, color = color,
-        modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.35f))
-            .border(1.dp, color.copy(alpha = 0.85f), RoundedCornerShape(50)).padding(horizontal = 8.dp, vertical = 0.dp))
+    Text(text, fontSize = 9.sp, fontWeight = FontWeight.SemiBold, fontFamily = Sans, color = color,
+        modifier = Modifier.clip(RoundedCornerShape(50)).border(1.dp, Gold.copy(alpha = 0.75f), RoundedCornerShape(50)).padding(horizontal = 9.dp, vertical = 1.dp))
 }
 
-/** icon + "Damage +8%" with a thin bar underneath (value relative to this hero's level 5). */
+/** icon + "Damage +32%" with a thin bar underneath (value relative to this hero's level 5). */
 @Composable
 private fun StatBar(icon: Int, text: String, value: Int, maxValue: Int, ink: Color) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Image(painterResource(icon), null, Modifier.size(12.dp), contentScale = ContentScale.Fit)
-            Text(text, fontSize = 10.sp, fontFamily = Serif, color = ink, maxLines = 1)
+            Image(painterResource(icon), null, Modifier.size(13.dp), contentScale = ContentScale.Fit)
+            Text(text, fontSize = 10.sp, fontFamily = Sans, fontWeight = FontWeight.Medium, color = ink, maxLines = 1)
         }
         val f = if (maxValue <= 0) 0f else (value.toFloat() / maxValue).coerceIn(0f, 1f)
-        Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.14f))) {
+        Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(Color.White.copy(alpha = 0.16f))) {
             Box(Modifier.fillMaxHeight().fillMaxWidth(f).background(Brush.horizontalGradient(listOf(Color(0xFFE88D2A), Color(0xFFFFC857)))))
         }
     }
@@ -290,14 +295,14 @@ private fun StatBar(icon: Int, text: String, value: Int, maxValue: Int, ink: Col
 
 @Composable
 private fun Actions(c: PlayerCharacter, coins: Int, onUnlock: () -> Unit, onLevelUp: () -> Unit, onEquip: () -> Unit) {
-    Row(Modifier.fillMaxWidth().height(24.dp), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().height(22.dp), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
         if (!c.unlocked) {
             PriceButton("Unlock", c.unlockPrice, coins, Modifier.weight(1f), onUnlock)
         } else {
-            if (c.equipped) Text("✓ In battle", fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = Serif, color = Gold, maxLines = 1,
+            if (c.equipped) Text("✓ In battle", fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = Sans, color = Gold, maxLines = 1,
                 textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
-            else Text("Equip", fontSize = 11.sp, fontWeight = FontWeight.Bold, fontFamily = Serif, color = Cream, textAlign = TextAlign.Center,
-                modifier = Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(50)).border(1.4.dp, Gold, RoundedCornerShape(50))
+            else Text("Equip", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, fontFamily = Sans, color = Color.White, textAlign = TextAlign.Center,
+                modifier = Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(50)).border(1.2.dp, Gold, RoundedCornerShape(50))
                     .clickable(role = Role.Button, onClick = onEquip).wrapContentHeight(Alignment.CenterVertically))
             c.nextLevelCost?.let { PriceButton("↑", it, coins, Modifier.weight(1f), onLevelUp) }
         }
@@ -310,16 +315,16 @@ private fun PriceButton(label: String, cost: Int, coins: Int, modifier: Modifier
     val affordable = coins >= cost
     val shape = RoundedCornerShape(50)
     Row(
-        modifier.fillMaxHeight().clip(shape)
-            .background(if (affordable) Brush.verticalGradient(listOf(Color(0xFF3A2208), Color(0xFF1B1006))) else Brush.verticalGradient(listOf(Color(0xFF14100D), Color(0xFF14100D))))
-            .border(if (affordable) 1.6.dp else 1.2.dp, if (affordable) Gold else EdgeGold.copy(alpha = 0.6f), shape).clickable(role = Role.Button, onClick = onClick),
+        modifier.fillMaxHeight().clip(shape).background(Color.Black.copy(alpha = 0.35f))
+            .border(if (affordable) 1.4.dp else 1.dp, if (affordable) Gold else Gold.copy(alpha = 0.4f), shape).clickable(role = Role.Button, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
     ) {
-        Text(label, fontWeight = FontWeight.Bold, fontFamily = Serif, fontSize = 11.sp, color = if (affordable) Cream else Cream.copy(alpha = 0.7f))
-        Spacer(Modifier.width(4.dp))
-        Image(painterResource(R.drawable.jm_coin), null, Modifier.size(14.dp), contentScale = ContentScale.Fit, alpha = if (affordable) 1f else 0.75f)
+        val c = if (affordable) Color.White else Color.White.copy(alpha = 0.6f)
+        Text(label, fontWeight = FontWeight.Bold, fontFamily = Sans, fontSize = 10.sp, color = c)
+        Spacer(Modifier.width(3.dp))
+        Image(painterResource(R.drawable.jm_coin), null, Modifier.size(13.dp), contentScale = ContentScale.Fit, alpha = if (affordable) 1f else 0.7f)
         Spacer(Modifier.width(2.dp))
-        Text("$cost", fontWeight = FontWeight.Bold, fontFamily = Serif, fontSize = 11.sp, color = if (affordable) Cream else Cream.copy(alpha = 0.7f), maxLines = 1)
+        Text("$cost", fontWeight = FontWeight.Bold, fontFamily = Sans, fontSize = 10.sp, color = c, maxLines = 1)
     }
 }
 
